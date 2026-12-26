@@ -16,6 +16,7 @@
     "notices": "node tools/notices.mjs",
     "test:ui": "node tests/live/ui.mjs",
     "build:msi": "npm run notices && npm run build:worker && npm run build:ui && node packages/agent-worker/bundle.mjs && cd apps/desktop && tauri build --bundles msi",
+    "build:exe": "npm run notices && npm run build:worker && npm run build:ui && node packages/agent-worker/bundle.mjs && cd apps/desktop && tauri build --bundles nsis",
     "proof": "node tests/live/sdk-proof.mjs"
   },
   "devDependencies": {

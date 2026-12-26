@@ -1,7 +1,7 @@
 # Handoff
 
 - **Repository**: branch `main`. Nothing is on GitHub yet.
-- **Installer**: `release/ClaudeRelay-1.0.0-x64.msi`, unsigned and ignored by Git.
+- **Installer**: `release/ClaudeRelay-1.0.0-setup.exe` (installs for one user, no admin rights) and an `.msi`. The `.msi` failed on the friend's PC for an unknown reason. Both unsigned and ignored by Git.
 - **App data**: `%LOCALAPPDATA%\local.clauderelay.desktop`. Test data is in `.relay-data/` (ignored), including four test chats moved out of `~/.claude/projects`.
 - **Written for Claude**: `~/.claude/skills/relay-link` (the mod) and `~/.clauderelay/link.json` (a local key that changes at each start). Neither exists until Relay first runs.
 
@@ -12,7 +12,7 @@
 | Two-person interface test, headless in the default browser | `node tests/live/ui.mjs <outDir>` |
 | Mod checks | `claude plugin validate packages/claude-app-mod`, then `claude plugin test packages/claude-app-mod` |
 | Real-engine proofs (use a little plan usage) | `npm run proof`, `node tests/live/mod-proof.mjs` with `RELAY_CLAUDE_PATH` set |
-| Installer | `npm run build:msi` with `TAURI_SIGNING_PRIVATE_KEY` set to the update key, then `node tools/package.mjs` |
+| Installer | `npm run build:exe` with `TAURI_SIGNING_PRIVATE_KEY` set to the update key, then `node tools/package.mjs` |
 | Push an update | `npm run release 1.0.1 "What changed"`. GitHub Actions tests, builds, signs and publishes it |
 | Check an unpacked installer | `node tests/live/packaged.mjs <claude-relay.exe> <out.png>` |
 

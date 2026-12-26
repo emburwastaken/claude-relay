@@ -16,6 +16,7 @@
   "bundle": {
     "active": true,
     "targets": [
+      "nsis",
       "msi"
     ],
     "icon": [
@@ -30,10 +31,14 @@
     "shortDescription": "Shared Claude work with a trusted friend",
     "windows": {
       "webviewInstallMode": {
-        "type": "downloadBootstrapper"
+        "type": "embedBootstrapper"
       },
       "wix": {
         "language": "en-US"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
       }
     },
     "createUpdaterArtifacts": true
