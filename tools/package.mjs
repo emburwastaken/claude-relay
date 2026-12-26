@@ -8,11 +8,14 @@ try {
 copyFileSync(path.join(target, "release/claude-relay.exe"), path.join(dir, "claude-relay.exe")); cpSync("apps/desktop/dist", path.join(dir, "ui"), { recursive: true }); cpSync("packages/agent-worker/bundle", path.join(dir, "worker"), { recursive: true });
 copyFileSync("tools/portable/check.ps1", path.join(dir, "check/check.ps1")); copyFileSync("tools/portable/If it does not open.cmd", path.join(dir, "If it does not open.cmd"));
 const zip = `ClaudeRelay-${name}-no-install.zip`;
+const easy = `ClaudeRelay-${name}-Start-Relay.exe`;
+execFileSync(process.execPath, ["tools/easy.mjs", dir, path.join(tmp, easy)], { stdio: "inherit" });
 execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/portable-archive.ps1", "-Source", dir, "-Destination", path.join(tmp, zip)], { stdio: "inherit" });
 // Replace only release artifacts, after the new archive has passed extraction checks.
 mkdirSync(out, { recursive: true });
 for (const f of readdirSync(out).filter((f) => /^ClaudeRelay-.*\.(exe|msi|zip)$/.test(f))) rmSync(path.join(out, f));
 copyFileSync(exe, `${out}/ClaudeRelay-${name}-setup.exe`); copyFileSync(msi, `${out}/ClaudeRelay-${name}.msi`); copyFileSync(path.join(tmp, zip), path.join(out, zip));
+copyFileSync(path.join(tmp, easy), path.join(out, easy));
 const files = readdirSync(out).filter((f) => /^ClaudeRelay-.*\.(exe|msi|zip)$/.test(f));
 writeFileSync(path.join(out, "SHA256SUMS.txt"), files.map((f) => `${createHash("sha256").update(readFileSync(path.join(out, f))).digest("hex")}  ${f}`).join("\n") + "\n");
 copyFileSync("tools/portable/Install-with-log.cmd", path.join(out, "Install-with-log.cmd"));

@@ -13,7 +13,7 @@ if (next !== now) {
 }
 const files = () => existsSync("release-github") ? readdirSync("release-github").filter((f) => f.startsWith("ClaudeRelay-" + name)) : [];
 if (!process.env.RELAY_BUILT) execFileSync("npm", ["run", "build:github"], { stdio: "inherit", shell: true });
-if (files().length !== 3) throw new Error("release-github/ should hold three files for " + name);
+if (files().length !== 4) throw new Error("release-github/ should hold four files for " + name);
 git(["add", "-A"]); if (git(["status", "--porcelain"])) git(["commit", "-m", words.join(" ") || "Claude Relay " + name]);
 // The files travel on a temporary branch with no history. They never join the code.
 const env = { GIT_INDEX_FILE: path.resolve(".git/index-release") }; rmSync(env.GIT_INDEX_FILE, { force: true });

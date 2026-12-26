@@ -1,4 +1,8 @@
-Pick one. All need 64-bit Windows 10 or 11.
+**Recommended: download `ClaudeRelay-1.0-Start-Relay.exe` and open it.** No MSI, admin installation or manual ZIP extraction. Keep that download and open it whenever you want Relay.
+
+It unpacks to your local app-data folder, checks every bundled file, restores missing or damaged files, checks its included runtime and sets up Microsoft's signed WebView2 runtime if missing (internet needed for that step). If startup fails, it shows an error with the saved report folder instead of disappearing. It does not change Windows file associations or security settings.
+
+Alternatives below. All need 64-bit Windows 10 version 1809 or newer, or Windows 11. These are unsigned builds; Windows security policies can still block them.
 
 - **no-install.zip**: nothing to install. Right-click it, choose **Extract All**, and open **claude-relay** in the new folder. If it doesn't open, run **If it does not open** and send a picture of what it says.
 - **setup.exe**: installs for you only. No admin rights needed.
