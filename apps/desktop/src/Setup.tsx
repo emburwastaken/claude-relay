@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Live, choose, hasLocalHost, remember, remembered, shell, useLive, type Conn, type Device } from "./net";
-import { Creature, Pointer } from "./Presence";
+import { Pal, mascot } from "./Pal";
+import { Pointer } from "./Presence";
 import { caps } from "./People";
 import { useAct } from "./ui";
 import { useRoots } from "./Work";
@@ -79,10 +80,10 @@ export function Invite({ live, auto }: { live: Live; auto?: boolean }) {
 }
 export function Looks({ prefs, setPrefs }: { prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void }) {
   return <><label>Theme<select value={prefs.theme} onChange={(e) => setPrefs({ theme: e.target.value, custom: {} })}>{themeNames.map((t) => <option key={t}>{t}</option>)}</select></label><label>Text size<input type="range" min={80} max={160} step={5} value={prefs.scale} onChange={(e) => setPrefs({ scale: +e.target.value })} /></label>
-    <label className="opt"><input type="checkbox" checked={prefs.motion === "reduced"} onChange={(e) => setPrefs({ motion: e.target.checked ? "reduced" : "system" })} /><span>Reduce motion</span></label><label className="opt"><input type="checkbox" checked={prefs.creature} onChange={(e) => setPrefs({ creature: e.target.checked })} /><span>Show the Creature<small>A small companion in quiet corners of the app.</small></span></label></>;
+    <label className="opt"><input type="checkbox" checked={prefs.motion === "reduced"} onChange={(e) => setPrefs({ motion: e.target.checked ? "reduced" : "system" })} /><span>Reduce motion</span></label>{mascot && <label className="opt"><input type="checkbox" checked={prefs.mascot} onChange={(e) => setPrefs({ mascot: e.target.checked })} /><span>Show the {mascot.name}</span></label>}</>;
 }
 export function PointerPick({ prefs, setPrefs, color, name }: { prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; color: string; name: string }) {
-  return <fieldset><legend>Your cursor, as others see it</legend><div className="row shapes">{[["arrow", "Arrow"], ["caret", "Caret"], ["dot", "Dot"], ["ring", "Ring"], ["creature", "Creature"]].map(([k, t]) => <label key={k} className="shape"><input type="radio" name="shape" checked={prefs.shape === k} onChange={() => setPrefs({ shape: k })} /><Pointer shape={k} color={color} size={prefs.pointerSize} outline={prefs.pointerOutline} />{t}</label>)}</div><p className="muted">Labelled {name || "with your name"}.</p></fieldset>;
+  return <fieldset><legend>Your cursor, as others see it</legend><div className="row shapes">{[["arrow", "Arrow"], ["caret", "Caret"], ["dot", "Dot"], ["ring", "Ring"], ...(mascot ? [[mascot.id, mascot.name]] : [])].map(([k, t]) => <label key={k} className="shape"><input type="radio" name="shape" checked={prefs.shape === k} onChange={() => setPrefs({ shape: k })} /><Pointer shape={k} color={color} size={prefs.pointerSize} outline={prefs.pointerOutline} />{t}</label>)}</div><p className="muted">Labelled {name || "with your name"}.</p></fieldset>;
 }
 
 type Saved = { step: number; role: "" | "host" | "join"; done: boolean; name?: string };
@@ -112,7 +113,7 @@ export function Setup({ live, prefs, finish }: { live: Live; prefs: Prefs; finis
   const start = (role: "host" | "join") => act(async () => { if (!shown.trim()) throw new Error("Enter your name first."); await live.api("POST", "/api/me", { name: shown.trim(), color }); pickRole(role); });
   const done = (c?: Conn) => { saveSetup({ role: "", done: true }); finish(c); };
   return <main className="gate"><div className="setup">
-    {s.role === "" ? <><div className="hello"><img src="/icon.svg" alt="" width={64} height={64} />{prefs.creature && <Creature size={48} />}</div><h1>Use Claude with a friend</h1>
+    {s.role === "" ? <><div className="hello"><img src="/icon.svg" alt="" width={64} height={64} /><Pal size={48} on={prefs.mascot} /></div><h1>Use Claude with a friend</h1>
       <label>Your name<input autoFocus maxLength={40} value={shown} onChange={(e) => setName(e.target.value)} /></label>{note}
       <button type="button" className="choice" disabled={busy || live.status !== "online"} onClick={() => start("host")}><strong>Share my Claude</strong><small>Your friend joins you. Pick this if Claude is on this PC.</small></button>
       <button type="button" className="choice" disabled={busy || live.status !== "online"} onClick={() => start("join")}><strong>Join a friend</strong><small>They sent you an invite. You don't need Claude.</small></button>

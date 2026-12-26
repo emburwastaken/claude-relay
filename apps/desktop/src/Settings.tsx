@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { choose, hasLocalHost, remember, remembered, shell, type Conn, type Live, type Remembered } from "./net";
 import { cleanPrefs, defaults, useUi, type Prefs } from "./prefs";
 import { cleanCustom, contrast, resolveTheme, themeNames, tokens } from "./themes";
-import { Creature } from "./Presence";
+import { mascot } from "./Pal";
 import { InClaudeApp, NetworkToggle, PointerPick, ShareFolders, useShell } from "./Setup";
 import { Dialog, pick, saveText, size, useAct, when } from "./ui";
 
@@ -15,7 +15,7 @@ function Tick({ p, label, hint, needs = true }: { p: BoolKey; label: string; hin
 }
 const names: Record<string, string> = { bg: "Background", panel: "Side panels", raised: "Boxes and buttons", ink: "Text", muted: "Quiet text", line: "Borders", accent: "Accent", "on-accent": "Text on accent", ok: "Success", bad: "Errors" };
 const reset = (keys: (keyof Prefs)[]) => Object.fromEntries(keys.map((k) => [k, defaults[k]])) as Partial<Prefs>;
-const looks: (keyof Prefs)[] = ["theme", "scale", "custom", "density", "uiFont", "codeFont", "motion"], people: (keyof Prefs)[] = ["shape", "pointerSize", "pointerOutline", "sharePointer", "shareView", "showPointers", "pointerLabels", "plainPointers", "creature", "celebrate", "touch", "waves"], notes: (keyof Prefs)[] = ["nDecision", "nDone", "nMessage", "nBuild", "nJoin", "quiet", "quietFrom", "quietTo"];
+const looks: (keyof Prefs)[] = ["theme", "scale", "custom", "density", "uiFont", "codeFont", "motion"], people: (keyof Prefs)[] = ["shape", "pointerSize", "pointerOutline", "sharePointer", "shareView", "showPointers", "pointerLabels", "plainPointers", "mascot", "celebrate", "touch", "waves"], notes: (keyof Prefs)[] = ["nDecision", "nDone", "nMessage", "nBuild", "nJoin", "quiet", "quietFrom", "quietTo"];
 
 function Appearance() {
   const { prefs, setPrefs } = useUi(), [adv, setAdv] = useState(Object.keys(prefs.custom).length > 0), { act, note } = useAct(), t = resolveTheme(prefs.theme, prefs.custom), c = { ...resolveTheme(prefs.theme).colors, ...prefs.custom };
@@ -34,7 +34,7 @@ function Together({ live }: { live: Live }) {
   return <><Row k="cursor pointer shape"><PointerPick prefs={prefs} setPrefs={setPrefs} color={live.me?.color ?? "#c2613f"} name={live.me?.name ?? ""} /><label>Cursor size, {prefs.pointerSize}%<input type="range" min={70} max={160} step={10} value={prefs.pointerSize} onChange={(e) => setPrefs({ pointerSize: +e.target.value })} /></label></Row>
     <Tick p="pointerOutline" label="Outline my cursor" /><Tick p="sharePointer" label="Show others my cursor" /><Tick p="shareView" label="Show others which chat or file I'm in" hint="Hidden chats are never shown. Following needs this." />
     <h3>What I see</h3><Tick p="showPointers" label="Other people's cursors" /><Tick p="pointerLabels" label="Name labels on cursors" needs={prefs.showPointers} /><Tick p="plainPointers" label="Draw every cursor as a plain arrow" needs={prefs.showPointers} />
-    <h3>Playful details</h3><Tick p="creature" label="Show the Creature" /><Tick p="celebrate" label="Celebrate successful builds" /><Tick p="touch" label="React when cursors touch" /><Tick p="waves" label="Show waves" /><Row><button className="ghost" onClick={() => setPrefs(reset(people))}>Reset presence</button></Row></>;
+    <h3>Playful details</h3>{mascot && <Tick p="mascot" label={`Show the ${mascot.name}`} />}<Tick p="celebrate" label="Celebrate successful builds" /><Tick p="touch" label="React when cursors touch" /><Tick p="waves" label="Show waves" /><Row><button className="ghost" onClick={() => setPrefs(reset(people))}>Reset presence</button></Row></>;
 }
 function Notify() {
   const { prefs, setPrefs } = useUi();
@@ -81,7 +81,7 @@ function Licenses() {
 }
 function About() {
   const { prefs, setPrefs } = useUi(), [n, set] = useState(0), { act, note } = useAct();
-  return <><Row k="about version"><p className="about" onClick={() => set(n + 1)}><img src="/icon.svg" alt="" width={44} height={44} />{n >= 5 && prefs.creature && <span title="Oogh"><Creature size={44} label="The Creature says Oogh" /></span>}</p><p>Claude Relay {__VERSION__}. An independent project, not made or endorsed by Anthropic.</p><p className="muted">Relay sends no usage data. Fonts: Hanken Grotesk and JetBrains Mono, under the SIL Open Font License.</p><Licenses /></Row>
+  return <><Row k="about version"><p className="about" onClick={() => set(n + 1)}><img src="/icon.svg" alt="" width={44} height={44} />{n >= 5 && mascot && prefs.mascot && <span title={mascot.title}><mascot.Draw size={44} label={mascot.says} /></span>}</p><p>Claude Relay {__VERSION__.replace(/\.0$/, "")}. An independent project, not made or endorsed by Anthropic.</p><p className="muted">Relay sends no usage data. Fonts: Hanken Grotesk and JetBrains Mono, under the SIL Open Font License.</p><Licenses /></Row>
     <Row k="export import reset preferences settings"><h3>My preferences</h3><div className="row"><button onClick={() => saveText("relay-preferences.json", JSON.stringify({ relayPreferences: 1, ...prefs }, null, 2))}>Export</button><button onClick={() => act(async () => { const [f] = await pick(".json"); if (!f) return; const v = f.size < 50000 ? JSON.parse(await f.text()) : null; if (v?.relayPreferences !== 1) throw new Error("That file isn't a Relay preferences file."); setPrefs(cleanPrefs(v)); }, "Imported")}>Import</button><button onClick={() => { if (confirm("Reset your preferences? Drafts, chats, people and connections aren't touched.")) setPrefs(defaults); }}>Reset all preferences</button></div>{note}</Row></>;
 }
 function Profile({ live }: { live: Live }) {

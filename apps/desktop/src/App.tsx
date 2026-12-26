@@ -10,7 +10,8 @@ import { People } from "./People";
 import { Settings } from "./Settings";
 import { Action, Md, Transcript, type Entry } from "./Transcript";
 import { Menu, UpdateBar } from "./Extras";
-import { Creature, Pointers, Toasts } from "./Presence";
+import { Pal } from "./Pal";
+import { Pointers, Toasts } from "./Presence";
 import { Dialog, folder, pick, say, size, useAct, when } from "./ui";
 
 const stateText: Record<string, string> = { starting: "Starting", running: "Working", waiting: "Needs a decision", idle: "Ready", interrupted: "Interrupted", ended: "Ended", error: "Stopped with an error" };
@@ -224,8 +225,8 @@ function Ask({ e, live, runId, fail }: { e: Ev; live: Live; runId: string; fail:
 
 
 function NewChat({ live, open }: { live: Live; open: (id: string) => void }) {
-  const roots = useRoots(live), [pickd, setRoot] = useState(""), [model, setModel] = useState(""), [setup, setSetup] = useState(false), [more, setMore] = useState(false), host = live.me?.role === "host", root = pickd || roots[0]?.id || "", { prefs } = useUi();
-  return <div className="fresh"><div className="hello">{prefs.creature && <Creature size={46} />}<h1>{host ? `What are we working on${live.me?.name && live.me.name !== "Host" ? `, ${live.me.name}` : ""}?` : "Draft something together"}</h1></div>
+  const roots = useRoots(live), [pickd, setRoot] = useState(""), [model, setModel] = useState(""), [setup, setSetup] = useState(false), [more, setMore] = useState(false), host = live.me?.role === "host", root = pickd || roots[0]?.id || "";
+  return <div className="fresh"><div className="hello"><Pal size={46} /><h1>{host ? `What are we working on${live.me?.name && live.me.name !== "Host" ? `, ${live.me.name}` : ""}?` : "Draft something together"}</h1></div>
     <Composer live={live} id="new" send={async (w) => { if (!root) throw new Error("Share a folder first."); const r = await live.cmd("start", { root, model: model || null, loadSettings: setup, ...w }); open(r.result.runId); }} />
     {host ? <><div className="row picks"><select aria-label="Folder" value={root} onChange={(e) => setRoot(e.target.value)}>{!roots.length && <option value="">No shared folders yet</option>}{roots.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
       <select aria-label="Model" value={model} onChange={(e) => setModel(e.target.value)}><option value="">Your Claude default</option><option value="claude-opus-5-6">Opus 5.6</option><option value="claude-sonnet-5-6">Sonnet 5.6</option><option value="claude-haiku-5-5">Haiku 5.5</option></select><button className="ghost" aria-expanded={more || !roots.length} onClick={() => setMore(!more)}>Options</button></div>

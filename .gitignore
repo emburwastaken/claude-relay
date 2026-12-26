@@ -7,3 +7,5 @@ dist/
 packages/agent-worker/bundle/
 apps/desktop/src-tauri/gen/
 release/
+release-github/
+apps/desktop/src/local/

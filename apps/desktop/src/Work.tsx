@@ -6,7 +6,7 @@ import * as Y from "yjs";
 import { yCollab } from "y-codemirror.next";
 import { ApiError, type Artifact, type Live } from "./net";
 import { pick, plural, say, size, useAct, when } from "./ui";
-import { Creature } from "./Presence";
+import { Pal } from "./Pal";
 import { useUi } from "./prefs";
 
 type Root = { id: string; name: string; path?: string };
@@ -133,10 +133,10 @@ function AddBuild({ live, done }: { live: Live; done: () => void }) {
     <div className="row"><button className="primary" disabled={busy || !root}>Add build</button><button type="button" onClick={done}>Cancel</button></div></form>;
 }
 export function Downloads({ live, openFolder }: { live: Live; openFolder?: () => void }) {
-  const [list, setList] = useState<Artifact[] | null>(null), [find, setFind] = useState(""), { act, note, setNote } = useAct(), { prefs } = useUi(), n = live.events.filter((e) => e.kind === "artifact").length, [rev, bump] = useState(0);
+  const [list, setList] = useState<Artifact[] | null>(null), [find, setFind] = useState(""), { act, note, setNote } = useAct(), n = live.events.filter((e) => e.kind === "artifact").length, [rev, bump] = useState(0);
   useEffect(() => { if (live.status === "online") live.api("GET", "/api/artifacts").then(setList, (e) => setNote({ text: say(e), bad: true })); }, [live, live.status, n, live.policy, rev]);
   const shown = useMemo(() => list?.filter((a) => (a.name + a.source + a.creator).toLowerCase().includes(find.toLowerCase())), [list, find]);
   return <><h2>Downloads</h2><p className="muted">Each entry is a fixed copy from when it was captured. Later edits don't change it.</p>{openFolder && <button onClick={openFolder}>Open download folder</button>}{!!list?.length && <input type="search" aria-label="Filter downloads" placeholder="Filter" value={find} onChange={(e) => setFind(e.target.value)} />}{note}
     <div className="scroll">{shown?.slice(0, 200).map((a) => <div key={a.id} className="art"><strong>{a.name}</strong><small>{size(a.size)}, {a.source}<br />{a.creator}, {when(a.created)}</small><small title={a.sha256}>SHA-256 {a.sha256.slice(0, 16)}</small><div className="row"><button onClick={() => act(() => live.download(a), "Download started")}>Download</button>{live.me?.role === "host" && <button className="ghost" onClick={() => { if (confirm(`Delete the stored copy of ${a.name}? This can't be undone. Copies people already downloaded aren't affected.`)) void act(() => live.api("POST", `/api/artifacts/${a.id}/remove`), "Deleted").then(() => bump(rev + 1)); }}>Delete</button>}</div></div>)}
-      {list && !list.length && <div className="empty">{prefs.creature && <Creature size={64} />}<p className="muted">Files you download, chat exports and finished builds are kept here.</p></div>}</div></>;
+      {list && !list.length && <div className="empty"><Pal size={64} /><p className="muted">Files you download, chat exports and finished builds are kept here.</p></div>}</div></>;
 }

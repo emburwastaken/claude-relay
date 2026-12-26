@@ -1,7 +1,8 @@
 # Handoff
 
-- **Repository**: branch `main`. Nothing is on GitHub yet.
+- **Repository**: branch `main`, private at `emburwastaken/claude-relay`.
 - **Installer**: `release/ClaudeRelay-1.0.0-setup.exe` (installs for one user, no admin rights) and an `.msi`. The `.msi` failed on the friend's PC for an unknown reason. Both unsigned and ignored by Git.
+- **Personal part**: `apps/desktop/src/local/` stays on the user's PC. Git ignores it and GitHub builds leave it out. Both build commands need `TAURI_SIGNING_PRIVATE_KEY` set to the update key.
 - **App data**: `%LOCALAPPDATA%\local.clauderelay.desktop`. Test data is in `.relay-data/` (ignored), including four test chats moved out of `~/.claude/projects`.
 - **Written for Claude**: `~/.claude/skills/relay-link` (the mod) and `~/.clauderelay/link.json` (a local key that changes at each start). Neither exists until Relay first runs.
 
@@ -12,8 +13,9 @@
 | Two-person interface test, headless in the default browser | `node tests/live/ui.mjs <outDir>` |
 | Mod checks | `claude plugin validate packages/claude-app-mod`, then `claude plugin test packages/claude-app-mod` |
 | Real-engine proofs (use a little plan usage) | `npm run proof`, `node tests/live/mod-proof.mjs` with `RELAY_CLAUDE_PATH` set |
-| Installer | `npm run build:exe` with `TAURI_SIGNING_PRIVATE_KEY` set to the update key, then `node tools/package.mjs` |
-| Push an update | `npm run release 1.0.1 "What changed"`. GitHub Actions tests, builds, signs and publishes it |
+| Installers for the user's own PC | `npm run build:mine`, into `release/` |
+| Installers for GitHub, without personal parts | `npm run build:github`, into `release-github/` |
+| Publish a version on the private Releases page | `npm run release 1.1 "What changed"`. Always uses the GitHub build |
 | Check an unpacked installer | `node tests/live/packaged.mjs <claude-relay.exe> <out.png>` |
 
 ## Decisions to keep
@@ -28,7 +30,7 @@
 - Uninstalling Relay leaves the mod folder behind. It does nothing without Relay. Turning off "Show Relay in the Claude app" first removes it.
 - Before publishing: Anthropic says third-party products must use API keys and may not route requests through people's plan sign-ins. Relay's own chats do that. The mod does not. The installer also bundles the Agent SDK script, which is "all rights reserved" under the Commercial Terms.
 
-**Decision, 2026-12-26: Relay stays private.** Don't create a public repository or release.
+**Decision, 2026-12-26: Relay stays private.** Never make the repository public.
 
 ## Setting up updates (only if that decision changes)
 
@@ -39,3 +41,11 @@
 ## Next action
 
 Install the MSI on the host, restart Claude, open a Code chat and check the Relay row, the draft and a friend's pointer. Then sign in to Tailscale on both PCs and repeat with the friend.
+
+## Friend's installation report (2026-12-26)
+
+Friend reportedly cannot run either installer or extract the ZIP. Exact errors and Windows version are still unknown; the cause is not established. Both pre-existing ZIPs were fully readable locally, and Windows Installer opened both MSI databases successfully. This is not proof of a successful installation on the friend's PC.
+
+Packaging now creates ZIP entries with forward slashes, extracts the result and compares every file's SHA-256 before replacing release files. `SHA256SUMS.txt` accompanies the three downloads and is included by the release workflow. The portable checker saves a TEMP report, checks the bundled Node runtime, and verifies the local health endpoint instead of assuming a surviving process means startup succeeded. See release notes for MSI logging and download checks. No remote-PC installation test has been performed.
+
+Rebuilt GitHub-edition EXE and MSI successfully, then ran `tools/package.mjs` with `RELAY_EDITION=github`; verified portable extraction and every file hash. Tauri's overall build command returned an error after creating both installers because the updater private key was not loaded. These are manual downloads; no fresh updater signatures were generated. Existing `release/` personal artifacts were left untouched. Nothing was pushed or published.

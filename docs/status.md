@@ -27,7 +27,6 @@ Updated 2026-12-26, version 1.0.0. Labels: **Local** (tested on one PC), **Unver
 | 24 | MSI | Partial | Unsigned. An unpacked copy passes `packaged.mjs`. Installing worked on the host PC. Repair and in-place upgrade are untested |
 | Setup | First run, resume, ready check | Local | T28 |
 | Setup | Tray, start with Windows, notifications | Unverified | Built. Only single-instance handover is tested |
-| Setup | Creature | Local | Redrawn from the user's two pictures |
 | Setup | Profile pictures | Not built | Names and colours only |
 | 14 | Any file type, up to 2 GB, in drafts and Discussion | Local | Images, PDFs and text go to Claude directly; other files are handed over as a path. A real Claude read an attached text file |
 | Setup | Tailscale install and sign-in from Relay, folder picker | Unverified | Built. The real installer download, sign-in page and picker have not been exercised |

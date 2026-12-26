@@ -15,9 +15,10 @@
     "release": "node tools/release.mjs",
     "notices": "node tools/notices.mjs",
     "test:ui": "node tests/live/ui.mjs",
-    "build:msi": "npm run notices && npm run build:worker && npm run build:ui && node packages/agent-worker/bundle.mjs && cd apps/desktop && tauri build --bundles msi",
-    "build:exe": "npm run notices && npm run build:worker && npm run build:ui && node packages/agent-worker/bundle.mjs && cd apps/desktop && tauri build --bundles nsis",
-    "proof": "node tests/live/sdk-proof.mjs"
+    "proof": "node tests/live/sdk-proof.mjs",
+    "build:installers": "npm run notices && npm run build:worker && npm run build:ui && node packages/agent-worker/bundle.mjs && cd apps/desktop && tauri build --bundles nsis,msi",
+    "build:mine": "npm run build:installers && node tools/package.mjs",
+    "build:github": "node tools/github.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",

@@ -1,23 +1,14 @@
-# Pushing a version tag builds, signs and publishes an update. Installed copies download it by themselves.
+# npm run release builds the installers, puts them on a temporary branch and pushes a tag. This turns them into a release and removes the branch.
 name: Release
 on: { push: { tags: ["v*"] } }
 permissions: { contents: write }
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 60
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}" }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget", key: "cargo-${{ hashFiles('Cargo.lock') }}" }
-      - run: npm ci
-      - run: npm run build && npm test
-      - run: npm run build:exe
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-      - run: node tools/package.mjs
-      - run: gh release create "${{ github.ref_name }}" release/* --title "Claude Relay ${{ github.ref_name }}" --generate-notes
-        env: { GH_TOKEN: "${{ github.token }}" }
+        with: { ref: release-files }
+      - run: gh release create "$TAG" ClaudeRelay-* SHA256SUMS.txt Install-with-log.cmd --verify-tag --title "Claude Relay ${TAG#v}" --notes-file README.md
+      - run: gh api -X DELETE "repos/$GH_REPO/git/refs/heads/release-files"
