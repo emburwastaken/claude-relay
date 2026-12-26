@@ -1,0 +1,36 @@
+# Status
+
+Updated 2026-12-26, version 1.0.0. Labels: **Local** (tested on one PC), **Unverified** (built, not tested), **Partial**, **Blocked**, **Not built**. Nothing is verified across two PCs.
+
+| Spec | Requirement | State | Evidence or gap |
+| --- | --- | --- | --- |
+| 2 | Stream, follow up, edit, approve, ask, stop, resume | Local | `npm run proof` against the real engine |
+| 3 | Relay inside the real Claude app | Partial | A mod Relay installs itself. Loading, permission requests and Allow are proven with the real engine (`mod-proof.mjs`). The Relay row was seen in the real desktop app on the user's PC; the newer draft card and close button are tested only outside it |
+| 3 | Friends' pointers inside the Claude app | Unverified | Host data and mod drawing are tested separately. Matching a drawn message to its stored ID is untested in the desktop app |
+| 3 | Host's own pointer from the Claude app | Blocked | Mods aren't given the pointer's position over ordinary chat text. Relay's own window shares it |
+| 3 | Plain Chat tab | Blocked | Claude's mods run in Code chats only |
+| 4 | One writer per chat | Local | Relay's Send continues a labelled copy. A draft used in the Claude app stays in the original chat |
+| 5 | No API keys, host sign-in only | Local | User decision, see compatibility.md |
+| 7 | Pairing, revocation, replay prevention, encrypted credentials | Local | T01, T02. Windows DPAPI |
+| 8 | Guest sends prompts to Claude alone | Blocked | Provider terms. The guest writes in the shared draft and the host sends |
+| 8 | Roles, custom permissions, approve, stop, files, Git, builds | Local | T02, T06, T12, T15 |
+| 10 | Chat list, message search, rename, pin, archive, tabs, split, quick open | Local | Host and interface tests |
+| 11 | Receipts, one decision per request, discussion | Local | T05, T06 |
+| 12 | Shared and private drafts, carets, pointers, touch, follow, waves | Local | T08, T09, T25 in Relay's window. Input methods for other languages are untested |
+| 13 | Live file editing, conflicts, diffs | Local | T10. Code in chats is coloured, files are not |
+| 14, 15 | Downloads, uploads, archives, attachments, build cards | Local | T11, T15 |
+| 16, 17 | Caching, replay, slow and lossy links | Partial | T20 on one PC. No real network measurements |
+| 19 | Host restart and worker crash | Local | T07, T13 |
+| 20 | Backup and restore | Local | T14, T23. Moving hosting to another PC has only backup and restore |
+| 21, 22 | Daily interface, themes, custom theme | Local | Lowest text contrast 4.7:1. No screen-reader pass |
+| 23 | Original icon | Local | The tray uses the colour icon; no monochrome version |
+| 24 | MSI | Partial | Unsigned. An unpacked copy passes `packaged.mjs`. Installing worked on the host PC. Repair and in-place upgrade are untested |
+| Setup | First run, resume, ready check | Local | T28 |
+| Setup | Tray, start with Windows, notifications | Unverified | Built. Only single-instance handover is tested |
+| Setup | Creature | Local | Redrawn from the user's two pictures |
+| Setup | Profile pictures | Not built | Names and colours only |
+| 14 | Any file type, up to 2 GB, in drafts and Discussion | Local | Images, PDFs and text go to Claude directly; other files are handed over as a path. A real Claude read an attached text file |
+| Setup | Tailscale install and sign-in from Relay, folder picker | Unverified | Built. The real installer download, sign-in page and picker have not been exercised |
+| Setup | Updates from GitHub | Unverified | Signed, downloaded in the background, installed on restart. No release has been published yet |
+
+Last run: mod 8, host 32, Rust 5, the full two-person interface test and the packaged-app test, all passing.

@@ -1,0 +1,28 @@
+// Live proof: the real Claude engine loads the self-installed mod, and a friend answers a real permission request.
+// Uses a little plan usage in a disposable folder. Run: RELAY_CLAUDE_PATH=<claude.exe> node tests/live/mod-proof.mjs
+import { query } from "@anthropic-ai/claude-agent-sdk"; import { spawn } from "node:child_process"; import { mkdtempSync, readFileSync, existsSync, cpSync, mkdirSync } from "node:fs"; import { tmpdir } from "node:os"; import path from "node:path";
+const dir = mkdtempSync(path.join(tmpdir(), "relay-mod-")), cwd = path.join(dir, "project"), L = path.join(dir, "link"), nap = (n) => new Promise((r) => setTimeout(r, n)); mkdirSync(path.join(cwd, ".claude", "skills"), { recursive: true });
+const h = spawn("target/debug/relay-host.exe", ["--data", path.join(dir, "d"), "--port", "0", "--ui", dir, "--worker", "tests/integration/mock-worker.mjs", "--token-out", path.join(dir, "tok"), "--link", L], { stdio: ["ignore", "pipe", "inherit"] }), base = "http://" + JSON.parse(await new Promise((r) => h.stdout.once("data", r))).addrs[0], host = readFileSync(path.join(dir, "tok"), "utf8");
+const api = async (t, m, p, b) => { const r = await fetch(base + p, { method: m, headers: { authorization: "Bearer " + t, "content-type": "application/json" }, body: b && JSON.stringify(b) }); return { s: r.status, b: await r.json() }; };
+const inv = (await api(host, "POST", "/api/invites")).b, p = (await api("", "POST", "/api/pair", { code: inv.code, name: "Sky", color: "#336699" })).b; await api(host, "POST", `/api/devices/${p.device.id}`, { action: "approve" });
+const until = async (f, label, ms = 60000) => { for (const t = Date.now(); Date.now() - t < ms; await nap(250)) { const v = await f(); if (v) return v; } throw new Error("timeout: " + label); }, chats = async () => (await api(p.token, "GET", "/api/desk")).b;
+const say = (n, v = true) => console.log((v ? "PASS " : "NO   ") + n);
+function chat(plug, extra = {}) {
+  let push; const q = []; const next = () => new Promise((r) => { q.length ? r(q.shift()) : (push = r); }); const send = (t) => { const m = { type: "user", message: { role: "user", content: t }, parent_tool_use_id: null, session_id: "" }; push ? (push(m), push = null) : q.push(m); };
+  const log = [], asks = []; const s = query({ prompt: (async function* () { for (;;) yield await next(); })(), options: { cwd, model: "claude-haiku-5-5", settingSources: extra.CLAUDE_CONFIG_DIR ? ["user"] : [], plugins: plug ? [{ type: "local", path: path.join(L, "skills", "relay-link") }] : [], permissionMode: "default", pathToClaudeCodeExecutable: process.env.RELAY_CLAUDE_PATH, env: { ...process.env, CLAUDE_RELAY_LINK: path.join(L, "link.json"), ...extra }, stderr: () => {},
+    canUseTool: (n, input, o) => { asks.push(n); return new Promise((r) => o.signal.addEventListener("abort", () => { log.push("dialog closed"); r({ behavior: "deny", message: "closed" }); })); } } });
+  (async () => { try { for await (const m of s) log.push(m); } catch { /* closed */ } })(); return { send, log, asks, s, done: (n) => until(() => log.filter((m) => m.type === "result").length >= n, "turn " + n, 90000) };
+}
+try {
+  // Loading is checked with an empty settings folder, so no sign-in is involved and nobody's own setup is touched.
+  const cfg = path.join(dir, "cfg"), into = path.join(cfg, "skills", "relay-link"); mkdirSync(path.join(cfg, "skills"), { recursive: true });
+  const a = chat(false, { CLAUDE_CONFIG_DIR: cfg }); a.send("hi"); await nap(8000); cpSync(path.join(L, "skills", "relay-link"), into, { recursive: true });
+  const hot = await until(async () => (await chats()).length, "hot load", 40000).catch(() => 0); say("a chat that was already open picks the mod up without a restart", !!hot); a.s.close?.(); await until(async () => !(await chats()).length, "old chat gone", 60000);
+  const n = chat(false, { CLAUDE_CONFIG_DIR: cfg }); n.send("hi"); await until(async () => (await chats()).length, "mod in a new chat", 30000); say("a new chat loads the mod from the personal skills folder by itself"); n.s.close?.(); await until(async () => !(await chats()).length, "closed", 60000);
+  const b = chat(true); b.send("Reply with the single word ready."); await b.done(1);
+  b.send("Use the Write tool to create note.txt in the current directory containing exactly: relay ok. Then say done."); await until(() => b.asks.length, "dialog"); await nap(1500); const off = (await chats())[0]; say("with friends' answers off, the request stays the host's alone", off.asks.length === 0 && !existsSync(path.join(cwd, "note.txt"))); say("Relay sees the chat's state: " + off.state); b.s.close?.();
+  await until(async () => !(await chats()).length, "closed", 60000);
+  const c = chat(true); c.send("/relay friends on"); await c.done(1); c.send("Use the Write tool to create note.txt in the current directory containing exactly: relay ok. Then say done.");
+  const ask = await until(async () => (await chats())[0]?.asks[0], "friend sees request"); say("a friend sees the real request: " + ask.tool + " " + path.basename(ask.input.file_path)); if (existsSync(path.join(cwd, "note.txt"))) throw new Error("ran before anyone answered");
+  await api(p.token, "POST", "/api/desk/decide", { session: (await chats())[0].session, id: ask.id, allow: true }); await until(() => existsSync(path.join(cwd, "note.txt")), "file"); say("the friend's Allow runs it: " + readFileSync(path.join(cwd, "note.txt"), "utf8").trim()); await c.done(2); c.s.close?.();
+} catch (e) { console.log("FAIL", e.message); process.exitCode = 1; } finally { h.kill(); await nap(500); process.exit(); }

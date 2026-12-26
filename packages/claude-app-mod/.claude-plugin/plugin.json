@@ -1,0 +1,7 @@
+{
+  "name": "relay-link",
+  "version": "1.0.0",
+  "description": "Relay inside the Claude app: see who's here, use the shared draft, talk, and let friends answer permission requests.",
+  "author": { "name": "Relay" },
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,11 @@
+[workspace]
+resolver = "3"
+members = ["crates/relay-host", "apps/desktop/src-tauri"]
+default-members = ["crates/relay-host"]
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+strip = true

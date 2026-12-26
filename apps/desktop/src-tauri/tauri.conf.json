@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Claude Relay",
+  "version": "1.0.0",
+  "identifier": "local.clauderelay.desktop",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null,
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "msi"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../dist": "ui",
+      "../../../packages/agent-worker/bundle": "worker"
+    },
+    "shortDescription": "Shared Claude work with a trusted friend",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "wix": {
+        "language": "en-US"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE3RTk0MThGQzlCNDk1MzUKUldRMWxiVEpqMEhwRjJBd3Z4MUlqRGN2MFlqU1l1cnBoelFJc0xQNndzVUh0bVNYbmRxMFhPaHQK",
+      "endpoints": [
+        "https://github.com/emburwastaken/claude-relay/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

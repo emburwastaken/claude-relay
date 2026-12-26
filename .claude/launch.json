@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "relay-dev", "runtimeExecutable": "target/debug/relay-host.exe", "runtimeArgs": ["--data", ".relay-data/dev", "--port", "47831"], "port": 47831, "url": "http://127.0.0.1:47831" }
+  ]
+}

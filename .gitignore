@@ -1,0 +1,9 @@
+node_modules/
+target/
+dist/
+.relay-data/
+*.log
+.env*
+packages/agent-worker/bundle/
+apps/desktop/src-tauri/gen/
+release/

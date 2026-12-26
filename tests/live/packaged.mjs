@@ -1,0 +1,18 @@
+// Runs an unpacked copy of the installer with separate Claude settings and checks it from inside its own window. Usage: node packaged.mjs <claude-relay.exe> <outPng>
+import { spawn } from "node:child_process"; import { writeFileSync, mkdirSync, mkdtempSync, existsSync, readFileSync } from "node:fs"; import { tmpdir } from "node:os"; import path from "node:path"; import WebSocket from "ws";
+const [exe, png] = process.argv.slice(2), port = 47899, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), home = mkdtempSync(path.join(tmpdir(), "relay-home-")), say = (n, v) => { console.log((v ? "PASS " : "FAIL ") + n); if (!v) process.exitCode = 1; };
+if (await fetch("http://127.0.0.1:47820/api/health").then(() => true, () => false)) { console.log("Relay is already running. Exit it first."); process.exit(2); }
+for (const d of ["AppData/Local", "AppData/Roaming", "Downloads"]) mkdirSync(path.join(home, d), { recursive: true }); // Windows finds its folders through the profile path
+const app = spawn(exe, [], { cwd: tmpdir(), env: { ...process.env, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, ".claude"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: "ignore" }); let exit = null; app.on("exit", (c) => (exit = c));
+try {
+  let page; for (let i = 0; i < 40 && !page; i++) { await sleep(500); if (exit !== null) throw new Error("app exited " + exit); page = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).then((l) => l.find((t) => t.type === "page")).catch(() => null); }
+  if (!page) throw new Error("window never appeared"); const ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise((r) => ws.on("open", r));
+  let id = 0; const wait = new Map(); ws.on("message", (d) => { const m = JSON.parse(d); wait.get(m.id)?.(m); }); const cdp = (method, params = {}) => new Promise((r) => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const js = async (e) => { const r = await cdp("Runtime.evaluate", { expression: `(async()=>{${e}})()`, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description); return r.result.result.value; };
+  await sleep(4000); say("window opens Relay: " + JSON.stringify((await js("return document.body.innerText")).slice(0, 60)), (await js("return document.body.innerText.length")) > 20); say("the sign-in key leaves the address", !(await js("return location.hash")));
+  say("version 1.0.0", (await fetch("http://127.0.0.1:47820/api/health").then((r) => r.json())).version === "1.0.0"); say("license list ships", await js("return (await (await fetch('/notices.txt')).text()).includes('codemirror')"));
+  say("the page can't use the window's private controls", !(await js("try{await window.__TAURI_INTERNALS__.invoke('plugin:opener|open_url',{url:'about:blank'});return true}catch{return false}")));
+  say("the Claude app mod installed itself", existsSync(path.join(home, ".claude", "skills", "relay-link", "hooks", "register.tsx")) && JSON.parse(readFileSync(path.join(home, ".clauderelay", "link.json"), "utf8")).url === "http://127.0.0.1:47820");
+  writeFileSync(png, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  const second = spawn(exe, [], { cwd: tmpdir(), stdio: "ignore" }), code = await Promise.race([new Promise((r) => second.on("exit", r)), sleep(6000).then(() => "still running")]); say("a second launch hands over and exits", code === 0);
+} catch (e) { say(e.message, false); } finally { app.kill(); await sleep(1500); say("hosting stops with the app", await fetch("http://127.0.0.1:47820/api/health").then(() => false, () => true)); process.exit(); }
