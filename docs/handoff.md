@@ -28,7 +28,9 @@
 - Uninstalling Relay leaves the mod folder behind. It does nothing without Relay. Turning off "Show Relay in the Claude app" first removes it.
 - Before publishing: Anthropic says third-party products must use API keys and may not route requests through people's plan sign-ins. Relay's own chats do that. The mod does not. The installer also bundles the Agent SDK script, which is "all rights reserved" under the Commercial Terms.
 
-## Setting up updates
+**Decision, 2026-12-26: Relay stays private.** Don't create a public repository or release.
+
+## Setting up updates (only if that decision changes)
 
 1. Create the public repository `emburwastaken/claude-relay` and add it as `origin`.
 2. Add the contents of `%USERPROFILE%\.claude-relay-signing-key\update.key` as the Actions secret `TAURI_SIGNING_PRIVATE_KEY`. Back that file up: without it, installed copies can't be updated.

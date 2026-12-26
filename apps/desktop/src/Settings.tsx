@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { choose, hasLocalHost, remember, remembered, shell, type Conn, type Live, type Remembered } from "./net";
 import { cleanPrefs, defaults, useUi, type Prefs } from "./prefs";
 import { cleanCustom, contrast, resolveTheme, themeNames, tokens } from "./themes";
-import { CheckUpdates } from "./Extras";
 import { Creature } from "./Presence";
 import { InClaudeApp, NetworkToggle, PointerPick, ShareFolders, useShell } from "./Setup";
 import { Dialog, pick, saveText, size, useAct, when } from "./ui";
@@ -82,7 +81,7 @@ function Licenses() {
 }
 function About() {
   const { prefs, setPrefs } = useUi(), [n, set] = useState(0), { act, note } = useAct();
-  return <><Row k="about version"><p className="about" onClick={() => set(n + 1)}><img src="/icon.svg" alt="" width={44} height={44} />{n >= 5 && prefs.creature && <span title="Oogh"><Creature size={44} label="The Creature says Oogh" /></span>}</p><p>Claude Relay {__VERSION__}. An independent project, not made or endorsed by Anthropic.</p><CheckUpdates /><p className="muted">Relay sends no usage data. Fonts: Hanken Grotesk and JetBrains Mono, under the SIL Open Font License.</p><Licenses /></Row>
+  return <><Row k="about version"><p className="about" onClick={() => set(n + 1)}><img src="/icon.svg" alt="" width={44} height={44} />{n >= 5 && prefs.creature && <span title="Oogh"><Creature size={44} label="The Creature says Oogh" /></span>}</p><p>Claude Relay {__VERSION__}. An independent project, not made or endorsed by Anthropic.</p><p className="muted">Relay sends no usage data. Fonts: Hanken Grotesk and JetBrains Mono, under the SIL Open Font License.</p><Licenses /></Row>
     <Row k="export import reset preferences settings"><h3>My preferences</h3><div className="row"><button onClick={() => saveText("relay-preferences.json", JSON.stringify({ relayPreferences: 1, ...prefs }, null, 2))}>Export</button><button onClick={() => act(async () => { const [f] = await pick(".json"); if (!f) return; const v = f.size < 50000 ? JSON.parse(await f.text()) : null; if (v?.relayPreferences !== 1) throw new Error("That file isn't a Relay preferences file."); setPrefs(cleanPrefs(v)); }, "Imported")}>Import</button><button onClick={() => { if (confirm("Reset your preferences? Drafts, chats, people and connections aren't touched.")) setPrefs(defaults); }}>Reset all preferences</button></div>{note}</Row></>;
 }
 function Profile({ live }: { live: Live }) {
