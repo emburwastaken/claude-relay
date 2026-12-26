@@ -1,10 +1,11 @@
 //! HTTP surface. Every handler authenticates the device and checks a capability on the host.
 use crate::{desk, store, work, App, Bus, GUEST_CAPS, PROTOCOL, Ticket, db::{Artifact, Device, Run, now}, files, secret, ws};
-use axum::{Json, Router, body::Body, extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State, WebSocketUpgrade},
+use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, State, WebSocketUpgrade},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, response::{IntoResponse, Response}, routing::{get, post}};
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tower_http::{cors::CorsLayer, services::{ServeDir, ServeFile}};
@@ -57,16 +58,22 @@ pub fn router(app: App, ui: &std::path::Path) -> Router {
         .route("/api/desk", get(desk::list)).route("/api/desk/setup", get(desk::setup)).route("/api/desk/decide", post(desk::decide)).route("/api/desk/stop", post(desk::stop))
         .route("/api/desk/poll", post(desk::poll)).route("/api/desk/do", post(desk::act)).route("/api/desk/ask", post(desk::ask))
         .route("/api/restore", post(store::restore)).route("/api/shell", post(store::shell))
-        .route("/ws", get(|u: WebSocketUpgrade, State(a): State<App>| async move { u.max_message_size(4 * 1024 * 1024).on_upgrade(move |s| ws::run(a, s)) }))
+        .route("/ws", get(|u: WebSocketUpgrade, ConnectInfo(from): ConnectInfo<SocketAddr>, State(a): State<App>| async move { u.max_message_size(4 * 1024 * 1024).on_upgrade(move |s| ws::run(a, s, !from.ip().is_loopback())) }))
         .fallback_service(ServeDir::new(ui).fallback(ServeFile::new(ui.join("index.html"))))
-        .layer(DefaultBodyLimit::max(4 * 1024 * 1024)).layer(cors).with_state(app)
+        .layer(DefaultBodyLimit::max(4 * 1024 * 1024)).layer(cors).layer(axum::middleware::from_fn_with_state(app.clone(), gate)).with_state(app)
+}
+/// While sharing is off, only this PC is answered, even on a connection that was already open.
+async fn gate(State(a): State<App>, ConnectInfo(from): ConnectInfo<SocketAddr>, r: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    if !from.ip().is_loopback() && !a.has_network() { return Fail(StatusCode::SERVICE_UNAVAILABLE, "This PC isn't sharing right now.".into()).into_response(); }
+    next.run(r).await
 }
 
 async fn health(State(a): State<App>) -> Json<Value> {
     Json(json!({ "app": "claude-relay", "protocol": PROTOCOL, "version": env!("CARGO_PKG_VERSION"), "hostId": a.db.lock().unwrap().meta("host_id") }))
 }
 async fn me(State(a): State<App>, d: Auth) -> Json<Value> {
-    Json(json!({ "device": d.0, "hostId": a.db.lock().unwrap().meta("host_id"), "addrs": if d.0.is_host() { json!(*a.addrs.lock().unwrap()) } else { json!([]) } }))
+    Json(json!({ "device": d.0, "hostId": a.db.lock().unwrap().meta("host_id"),
+        "host": a.db.lock().unwrap().c.query_row("SELECT name FROM devices WHERE role='host'", [], |r| r.get::<_, String>(0)).ok().filter(|_| d.0.active()), "addrs": if d.0.is_host() { json!(*a.addrs.lock().unwrap()) } else { json!([]) } }))
 }
 fn clean_name(s: &str) -> String { s.chars().filter(|c| !c.is_control()).take(40).collect::<String>().trim().to_string() }
 fn clean_color(s: &str) -> Option<String> { (s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())).then(|| s.to_string()) }

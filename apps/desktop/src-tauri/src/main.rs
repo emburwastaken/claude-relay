@@ -86,14 +86,32 @@ fn watch_updates(app: AppHandle, host: relay_host::App) {
         std::thread::sleep(std::time::Duration::from_secs(4 * 3600));
     });
 }
+static HOST: std::sync::OnceLock<relay_host::App> = std::sync::OnceLock::new();
+static TRAY: std::sync::OnceLock<CheckMenuItem<tauri::Wry>> = std::sync::OnceLock::new();
+fn join_now(host: &relay_host::App, flag: &Path) -> bool {
+    let Some(ip) = tailscale_ip() else { return false };
+    if let Err(e) = tauri::async_runtime::block_on(host.join_network(ip)) { eprintln!("{e}"); }
+    if !flag.exists() { host.leave_network(); } // turned off meanwhile
+    true
+}
+/// Start or stop sharing right away. Neither needs a restart, and chats keep running.
+fn set_sharing(flag: PathBuf, on: bool) -> Result<(), String> {
+    let e = |x: std::io::Error| format!("Couldn't change sharing: {x}");
+    if on {
+        std::fs::write(&flag, "").map_err(e)?;
+        if let Some(h) = HOST.get().cloned() { std::thread::spawn(move || join_now(&h, &flag)); }
+    } else {
+        if flag.exists() { std::fs::remove_file(&flag).map_err(e)?; }
+        if let Some(h) = HOST.get() { h.leave_network(); }
+    }
+    if let Some(t) = TRAY.get() { let _ = t.set_checked(on); }
+    Ok(())
+}
 /// Keep trying until Tailscale is ready, so friends can connect however late it starts.
 fn watch_network(app: relay_host::App, flag: PathBuf) {
     std::thread::spawn(move || for n in 0u32.. {
         if flag.exists() && !app.has_network() {
-            match tailscale_ip() {
-                Some(ip) => if let Err(e) = tauri::async_runtime::block_on(app.join_network(ip)) { eprintln!("{e}") },
-                None => if n == 0 { let _ = open_tailscale(); },
-            }
+            if !join_now(&app, &flag) && n == 0 { let _ = open_tailscale(); }
         }
         std::thread::sleep(std::time::Duration::from_secs(if n < 60 { 4 } else { 20 }));
     });
@@ -131,11 +149,8 @@ fn control(app: &AppHandle, data: &Path, action: &str, a: Value) -> Result<Value
             if a["on"] == true { l.enable() } else { l.disable() }.map_err(|e| s(&e))?;
             Ok(json!({ "autostart": l.is_enabled().unwrap_or(false) }))
         }
-        // Turning it on joins within a few seconds. Turning it off restarts, which cuts every open connection.
-        "network" if a["on"] == true => std::fs::write(data.join("tailscale.enabled"), "").map(|_| Value::Null).map_err(|e| s(&e)),
-        "network" | "restart" => {
-            let f = data.join("tailscale.enabled");
-            if action == "network" && f.exists() { std::fs::remove_file(&f).map_err(|e| s(&e))?; }
+        "network" => set_sharing(data.join("tailscale.enabled"), a["on"] == true).map(|_| Value::Null),
+        "restart" => {
             let app = app.clone();
             std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(600)); app.restart(); });
             Ok(Value::Null)
@@ -192,8 +207,7 @@ fn main() {
             let data = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&data)?;
             let net_flag = data.join("tailscale.enabled");
-            let mut listen = vec![IpAddr::V4(Ipv4Addr::LOCALHOST)];
-            if net_flag.exists() { listen.extend(tailscale_ip()); }
+            let listen = vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]; // Tailscale is added by watch_network, so it can be dropped again
             if let Some(c) = find_claude() { unsafe { std::env::set_var("RELAY_CLAUDE_PATH", c) } } // before any thread reads it
             let bundled = res.join("worker/node.exe");
             let cfg = Config { data: data.join("host"), ui: res.join("ui"), node: if bundled.is_file() { bundled } else { "node".into() },
@@ -208,6 +222,7 @@ fn main() {
                 }
             };
             watch_updates(h.clone(), run.app.clone());
+            let _ = HOST.set(run.app.clone());
             watch_network(run.app.clone(), net_flag.clone());
             let (sh, sd) = (h.clone(), data.clone());
             let _ = run.app.shell.set(std::sync::Arc::new(move |act: &str, args: Value| control(&sh, &sd, act, args)));
@@ -235,7 +250,8 @@ fn main() {
                 .build()?;
 
             let open = MenuItem::with_id(app, "open", "Open Claude Relay", true, None::<&str>)?;
-            let net = CheckMenuItem::with_id(app, "net", "Allow friends over Tailscale", true, net_flag.exists(), None::<&str>)?;
+            let net = CheckMenuItem::with_id(app, "net", "Share my Claude", true, net_flag.exists(), None::<&str>)?;
+            let _ = TRAY.set(net.clone());
             let auto = CheckMenuItem::with_id(app, "auto", "Start with Windows", true, app.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Exit and stop hosting", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &net, &auto, &quit])?;
@@ -255,12 +271,11 @@ fn main() {
                         let app = app.clone();
                         let (flag, item) = (net_flag.clone(), net.clone());
                         let text = if on { "Devices on your Tailscale network will be able to reach Relay and ask to join. Each one still needs your invitation and approval." }
-                            else { "Other PCs will be disconnected.\n\nRelay will restart, which stops any running chats." };
+                            else { "Friends will be disconnected. They can come back when you share again." };
                         app.dialog().message(text).title("Claude Relay").buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel).show({
-                            let app = app.clone();
                             move |ok| {
                                 if !ok { let _ = item.set_checked(!on); return; }
-                                if on { let _ = std::fs::write(&flag, ""); let _ = item.set_checked(true); } else { let _ = std::fs::remove_file(&flag); app.restart(); }
+                                if set_sharing(flag.clone(), on).is_err() { let _ = item.set_checked(!on); }
                             }
                         });
                     }

@@ -23,6 +23,8 @@ pub enum Bus {
     Event { seq: i64, run: Option<String>, kind: String, data: Value, ts: i64 },
     Live { cap: &'static str, run: Option<String>, msg: Value },
     Policy,
+    /// Sharing was turned off: every other PC is cut off.
+    Closed,
 }
 impl Bus {
     fn doc(&self) -> Option<&str> { match self { Bus::Live { msg, .. } if msg["t"] == "doc" || msg["t"] == "saved" => msg["doc"].as_str(), _ => None } }
@@ -37,7 +39,7 @@ pub struct Inner {
     pub tickets: Mutex<HashMap<String, Ticket>>, pub pair_tries: Mutex<VecDeque<i64>>,
     pub sessions: tokio::sync::Mutex<(i64, Vec<Value>)>, pub addrs: Mutex<Vec<SocketAddr>>, pub router: std::sync::OnceLock<axum::Router>,
     pub building: Mutex<HashMap<String, (String, Arc<tokio::sync::Notify>)>>, pub reindex: tokio::sync::Notify, pub shell: std::sync::OnceLock<Shell>,
-    pub desk: Mutex<desk::Desk>, pub link: Option<desk::Link>,
+    pub desk: Mutex<desk::Desk>, pub link: Option<desk::Link>, pub listener: Mutex<Option<tokio::task::AbortHandle>>,
 }
 #[derive(Clone)]
 pub struct App(pub Arc<Inner>);
@@ -74,7 +76,7 @@ impl App {
     }
     pub fn may_see(&self, d: &Device, b: &Bus) -> bool {
         match b {
-            Bus::Policy => true,
+            Bus::Policy | Bus::Closed => true,
             Bus::Event { run: Some(r), .. } => d.can("chats.read") && self.run_visible(d, r),
             Bus::Event { kind, .. } if kind == "discussion" => d.can("discuss"),
             Bus::Event { kind, .. } if kind == "artifact" => d.can("files.download"),
@@ -185,7 +187,7 @@ pub async fn serve(cfg: Config) -> Result<Running, String> {
         db: Mutex::new(db), bus: broadcast::channel(2048).0, worker, data: cfg.data, asks: Default::default(), drafts: Default::default(),
         tickets: Default::default(), pair_tries: Default::default(), sessions: tokio::sync::Mutex::new((0, vec![])), addrs: Mutex::new(addrs.clone()), router: Default::default(),
         building: Default::default(), reindex: Default::default(), shell: Default::default(),
-        desk: Mutex::new(desk::Desk { key: secret(), ..Default::default() }), link: cfg.link,
+        desk: Mutex::new(desk::Desk { key: secret(), ..Default::default() }), link: cfg.link, listener: Default::default(),
     }));
     if let Err(x) = desk::sync(&app) { eprintln!("{x}"); }
     let sweeper = app.clone();
@@ -217,8 +219,15 @@ impl App {
         let l = tokio::net::TcpListener::bind((ip, port)).await.map_err(|x| format!("Can't listen on {ip}: {x}"))?;
         self.addrs.lock().unwrap().push(SocketAddr::new(ip, port));
         let r = self.router.get().cloned().ok_or("Relay is still starting.")?;
-        tokio::spawn(async move { let _ = axum::serve(l, r.into_make_service_with_connect_info::<SocketAddr>()).await; });
+        let t = tokio::spawn(async move { let _ = axum::serve(l, r.into_make_service_with_connect_info::<SocketAddr>()).await; });
+        *self.listener.lock().unwrap() = Some(t.abort_handle());
         Ok(())
+    }
+    /// Stop sharing at once. New requests are refused and open connections are closed; work on this PC carries on.
+    pub fn leave_network(&self) {
+        self.addrs.lock().unwrap().retain(|a| a.ip().is_loopback());
+        if let Some(t) = self.listener.lock().unwrap().take() { t.abort(); }
+        let _ = self.bus.send(Bus::Closed);
     }
 }
 
@@ -258,4 +267,34 @@ fn on_worker(app: &App, m: FromWorker) {
         _ => {}
     }
     if ["closed", "failed"].contains(&kind) { app.asks.lock().unwrap().retain(|_, a| a.run != run); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Needs a real Tailscale address: set RELAY_TEST_IP. Skipped otherwise.
+    #[tokio::test] async fn sharing_stops_at_once_and_starts_again() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let Some(ip) = std::env::var("RELAY_TEST_IP").ok().and_then(|x| x.parse::<IpAddr>().ok()) else { return };
+        let dir = std::env::temp_dir().join(format!("relay-share-{}", uuid::Uuid::new_v4().simple()));
+        let r = serve(Config { data: dir.clone(), ui: dir.clone(), node: "node".into(), worker: "none".into(), port: 0, listen: vec![IpAddr::from([127, 0, 0, 1])], link: None }).await.unwrap();
+        let at = SocketAddr::new(ip, r.addrs[0].port());
+        assert!(tokio::net::TcpStream::connect(at).await.is_err(), "closed before sharing");
+        for _ in 0..2 {
+            r.app.join_network(ip).await.unwrap();
+            let mut kept = tokio::net::TcpStream::connect(at).await.unwrap();
+            let ask = b"GET /api/health HTTP/1.1\r\nhost: x\r\n\r\n";
+            let mut b = [0u8; 2048];
+            kept.write_all(ask).await.unwrap();
+            let n = kept.read(&mut b).await.unwrap();
+            assert!(String::from_utf8_lossy(&b[..n]).starts_with("HTTP/1.1 200"));
+            r.app.leave_network();
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let _ = kept.write_all(ask).await;
+            let n = kept.read(&mut b).await.unwrap_or(0); // cut off, or refused
+            assert!(n == 0 || String::from_utf8_lossy(&b[..n]).starts_with("HTTP/1.1 503"), "a connection left open gets nothing");
+            assert!(tokio::net::TcpStream::connect(at).await.is_err(), "nobody new gets in");
+            assert!(tokio::net::TcpStream::connect(r.addrs[0]).await.is_ok(), "this PC still works");
+        }
+    }
 }

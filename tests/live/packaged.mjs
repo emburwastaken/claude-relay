@@ -1,5 +1,5 @@
 // Runs an unpacked copy of the installer with separate Claude settings and checks it from inside its own window. Usage: node packaged.mjs <claude-relay.exe> <outPng>
-import { spawn } from "node:child_process"; import { writeFileSync, mkdirSync, mkdtempSync, existsSync, readFileSync } from "node:fs"; import { tmpdir } from "node:os"; import path from "node:path"; import WebSocket from "ws";
+import { execFileSync, spawn } from "node:child_process"; import { writeFileSync, mkdirSync, mkdtempSync, existsSync, readFileSync } from "node:fs"; import { tmpdir } from "node:os"; import path from "node:path"; import WebSocket from "ws";
 const [exe, png] = process.argv.slice(2), port = 47899, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), home = mkdtempSync(path.join(tmpdir(), "relay-home-")), say = (n, v) => { console.log((v ? "PASS " : "FAIL ") + n); if (!v) process.exitCode = 1; };
 if (await fetch("http://127.0.0.1:47820/api/health").then(() => true, () => false)) { console.log("Relay is already running. Exit it first."); process.exit(2); }
 for (const d of ["AppData/Local", "AppData/Roaming", "Downloads"]) mkdirSync(path.join(home, d), { recursive: true }); // Windows finds its folders through the profile path
@@ -14,5 +14,10 @@ try {
   say("the page can't use the window's private controls", !(await js("try{await window.__TAURI_INTERNALS__.invoke('plugin:opener|open_url',{url:'about:blank'});return true}catch{return false}")));
   say("the Claude app mod installed itself", existsSync(path.join(home, ".claude", "skills", "relay-link", "hooks", "register.tsx")) && JSON.parse(readFileSync(path.join(home, ".clauderelay", "link.json"), "utf8")).url === "http://127.0.0.1:47820");
   writeFileSync(png, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  let ip = ""; try { ip = execFileSync("C:/Program Files/Tailscale/tailscale.exe", ["ip", "-4"], { encoding: "utf8" }).trim(); } catch { console.log("SKIP real sharing: Tailscale isn't running"); }
+  if (ip) {
+    const press = (t) => js(`const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim().startsWith(${JSON.stringify(t)}));b?.click();return !!b`), reach = () => fetch(`http://${ip}:47820/api/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false), until = async (v) => { for (let i = 0; i < 40; i++) { if (await reach() === v) return true; await sleep(500); } return false; };
+    say("nothing is shared before asking", !(await reach())); await press("Share my Claude"); say("sharing opens over Tailscale", await until(true)); await press("Back"); say("going back stops sharing, and Relay stays open", (await until(false)) && exit === null && (await js("return document.body.innerText")).includes("Join a friend"));
+  }
   const second = spawn(exe, [], { cwd: tmpdir(), stdio: "ignore" }), code = await Promise.race([new Promise((r) => second.on("exit", r)), sleep(6000).then(() => "still running")]); say("a second launch hands over and exits", code === 0);
 } catch (e) { say(e.message, false); } finally { app.kill(); await sleep(1500); say("hosting stops with the app", await fetch("http://127.0.0.1:47820/api/health").then(() => false, () => true)); process.exit(); }

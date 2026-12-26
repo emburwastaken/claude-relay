@@ -55,15 +55,15 @@ export function TailscaleCard({ sh }: { sh: ReturnType<typeof useShell> }) {
 }
 export function NetworkToggle({ sh }: { sh: ReturnType<typeof useShell> }) {
   const { act, busy, note } = useAct(), s = sh.s, ready = s?.tailscale === "ready"; if (!s) return null;
-  return <><TailscaleCard sh={sh} /><label className="opt"><input type="checkbox" disabled={busy || (!s.network && !ready)} checked={s.network} onChange={() => { if (!s.network || confirm("Friends will be disconnected.\n\nRelay restarts now, which stops any running chats.")) void act(async () => { await shell("network", { on: !s.network }); await sh.load(); }); }} /><span>Let friends connect<small>People on your Tailscale network can ask to join. Each still needs your invite and your OK.</small></span></label>{note}</>;
+  return <><TailscaleCard sh={sh} /><label className="opt"><input type="checkbox" disabled={busy || (!s.network && !ready)} checked={s.network} onChange={() => { if (!s.network || confirm("Friends will be disconnected. They can come back when you share again.")) void act(async () => { await shell("network", { on: !s.network }); await sh.load(); }); }} /><span>Let friends connect<small>People on your Tailscale network can ask to join. Each still needs your invite and your OK.</small></span></label>{note}</>;
 }
 /** Everything it takes to invite someone, one step at a time. */
-export function Invite({ live }: { live: Live }) {
+export function Invite({ live, auto }: { live: Live; auto?: boolean }) {
   useLive(live);
   const sh = useShell(), { act, busy, note } = useAct(), [addrs, setAddrs] = useState<string[]>([]), [people, setPeople] = useState<Device[]>([]), [sent, setSent] = useState(""), asked = useRef(false);
   const remote = addrs.find((a) => !a.startsWith("127.")), pending = people.filter((d) => d.status === "pending"), friends = people.filter((d) => d.status === "active" && d.role !== "host");
   useEffect(() => { const f = () => { void live.api("GET", "/api/me").then((m) => setAddrs(m.addrs), () => {}); void live.api<Device[]>("GET", "/api/devices").then(setPeople, () => {}); }; f(); const t = setInterval(f, 3000); return () => clearInterval(t); }, [live, live.policy, live.events.length]);
-  useEffect(() => { if (sh.s?.tailscale === "ready" && !sh.s.network && !asked.current) { asked.current = true; void shell("network", { on: true }).then(sh.load, () => {}); } }, [sh.s]);
+  useEffect(() => { if (auto && sh.s?.tailscale === "ready" && !sh.s.network && !asked.current) { asked.current = true; void shell("network", { on: true }).then(sh.load, () => {}); } }, [sh.s]);
   const copy = () => act(async () => {
     const r = await live.api("POST", "/api/invites"), code = `http://${remote ?? addrs[0]}#${r.code}`; setSent(code);
     await navigator.clipboard.writeText(`Join me in Claude Relay!\n\n1. Install Tailscale and sign in: https://tailscale.com/download\n2. Install Claude Relay with the installer file I sent you.\n3. Open it, choose "Join a friend" and paste this whole message.\n\nInvite: ${code}\n(works once, for one hour)`).catch(() => { throw new Error("Copying was blocked. Select the invite below and copy it yourself."); });
@@ -71,7 +71,8 @@ export function Invite({ live }: { live: Live }) {
   const set = (d: Device, action: string) => act(() => live.api("POST", `/api/devices/${d.id}`, { action, caps: action === "approve" ? caps.map(([k]) => k) : undefined }));
   if (pending.length) return <>{pending.map((d) => <div key={d.id} className="ask" role="alert"><h3>{d.name} wants to join</h3><p>Ask them for the number on their screen. Is it this?</p><p className="verify">{d.verify}</p><p className="muted">They'll be able to read your Claude chats, edit folders you share, run builds and approve Claude's actions, which can run commands on this PC. You can limit or remove them any time.</p><div className="row"><button type="button" className="primary big" disabled={busy} onClick={() => set(d, "approve")}>Yes, let them in</button><button type="button" disabled={busy} onClick={() => set(d, "revoke")}>No</button></div></div>)}{note}</>;
   if (sh.s && sh.s.tailscale !== "ready") return <TailscaleCard sh={sh} />;
-  return <>{friends.length > 0 && <p className="good" role="status">Connected: {friends.map((d) => d.name).join(", ")}</p>}
+  if (sh.s && !sh.s.network && !auto) return <><p>Sharing is off, so nobody can connect.</p><button type="button" className="primary big" disabled={busy} onClick={() => act(async () => { await shell("network", { on: true }); await sh.load(); })}>Start sharing</button>{note}</>;
+  return <>{friends.length > 0 && <p className="good" role="status">Friends you let in: {friends.map((d) => d.name).join(", ")}</p>}
     {sh.s && !remote ? <p className="muted" role="status">Getting ready for your friend</p> : <button type="button" className={friends.length ? "" : "primary big"} disabled={busy || !addrs.length} onClick={copy}>{sent ? "Copy a new invite" : friends.length ? "Invite someone else" : "Copy invite"}</button>}{note}
     {sent && <><p role="status">Waiting for your friend. They'll show up here.</p><label className="muted">Invite<input readOnly value={sent} onFocus={(e) => e.target.select()} /></label></>}
     {sh.s && <details><summary>Different Tailscale accounts?</summary><p className="muted">Share this PC with your friend on Tailscale's website, and have them accept it. You only do this once.</p><button type="button" onClick={() => void act(() => shell("shareTailscale"))}>Open Tailscale's website</button></details>}</>;
@@ -117,8 +118,8 @@ export function Setup({ live, prefs, finish }: { live: Live; prefs: Prefs; finis
       <button type="button" className="choice" disabled={busy || live.status !== "online"} onClick={() => start("join")}><strong>Join a friend</strong><small>They sent you an invite. You don't need Claude.</small></button>
       <button type="button" className="ghost" onClick={() => done()}>Skip for now</button></>
       : s.role === "join" ? <><Join name={shown || "Friend"} color={color === "#c2613f" ? "#2f7f86" : color} back={() => pickRole("")} onJoin={done} /></>
-      : <><h1>Share my Claude</h1><Invite live={live} />
+      : <><h1>Share my Claude</h1><Invite live={live} auto />
         <details className="later"><summary>Share a project folder too{roots.length ? ` (${roots.length} shared)` : ""}</summary><ShareFolders live={live} /></details><RestartHint live={live} />
-        <div className="row foot"><button type="button" className="ghost" onClick={() => pickRole("")}>Back</button><span className="grow" /><button type="button" onClick={() => done()}>Open Relay</button></div></>}
+        <div className="row foot"><button type="button" className="ghost" onClick={() => { if (!s.done) void shell("network", { on: false }).catch(() => {}); pickRole(""); }}>Back</button><span className="grow" /><button type="button" onClick={() => done()}>Open Relay</button></div></>}
   </div></main>;
 }

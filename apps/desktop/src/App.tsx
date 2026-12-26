@@ -4,7 +4,8 @@ import { Draft } from "./Draft";
 import { applyTheme } from "./themes";
 import { UiCtx, isQuiet, loadPrefs, useUi, type Prefs, type Ui } from "./prefs";
 import { Builds, Downloads, Files, useRoots } from "./Work";
-import { Join, Setup, setupState, saveSetup, ShareFolders } from "./Setup";
+import { Join, Setup, setupState, saveSetup, ShareFolders, useShell } from "./Setup";
+import { Where } from "./Where";
 import { People } from "./People";
 import { Settings } from "./Settings";
 import { Action, Md, Transcript, type Entry } from "./Transcript";
@@ -30,7 +31,7 @@ export function App() {
   useEffect(() => () => live?.stop(), [live]);
   if (conn === undefined) return <main className="gate"><p className="muted">Opening Claude Relay</p></main>;
   const swap = (c: Conn | null) => { if (c) setConn(c); else { choose(""); initialConn(false).then(setConn); } };
-  if (!live || joining) return <main className="gate"><Join onJoin={(c) => { setJoining(false); setConn(c); }} back={live ? () => setJoining(false) : undefined} /></main>;
+  if (!live || joining) return <main className="gate"><Join name={live?.me && live.me.name !== "Host" ? live.me.name : undefined} onJoin={(c) => { setJoining(false); setConn(c); }} back={live ? () => setJoining(false) : undefined} /></main>;
   if (setup && live.conn.host) return <Setup live={live} prefs={prefs} finish={(c) => { setSetup(false); if (c) { choose(c.base); setConn(c); } }} />;
   return <Shell key={live.conn.base + live.conn.token} live={live} prefs={prefs} setPrefs={setPrefs} swap={swap} join={() => setJoining(true)} setup={() => { saveSetup({ role: "" }); setSetup(true); if (!live.conn.host) swap(null); }} />;
 }
@@ -39,7 +40,7 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
   useLive(live);
   const K = "relay.tabs." + live.conn.base, start = useRef(Date.now()).current;
   const [st, setSt] = useState<{ tabs: View[]; view: View; side: View | null }>(() => { try { const s = prefs.restore && JSON.parse(localStorage.getItem(K) ?? "null"); if (s?.view) return s; } catch { /* start fresh */ } return { tabs: [], view: { kind: "new" }, side: null }; });
-  const [pane, setPane] = useState<Pane | null>(null), [dlg, setDlg] = useState<"" | "people" | "settings" | "find">(""), [target, setTarget] = useState<{ root: string; path: string; n: number } | null>(null), [follow, setFollow] = useState("");
+  const [pane, setPane] = useState<Pane | null>(null), [dlg, setDlg] = useState<"" | "people" | "settings" | "find" | "where">(""), sh = useShell(), [hostName, setHostName] = useState(""), [target, setTarget] = useState<{ root: string; path: string; n: number } | null>(null), [follow, setFollow] = useState("");
   const [runs, setRuns] = useState<Run[]>([]), [sessions, setSessions] = useState<Session[]>([]), [q, setQ] = useState(""), [cover, setCover] = useState(""), [err, setErr] = useState(""), [arch, setArch] = useState(false), [all, setAll] = useState(new Set<string>());
   const [hits, setHits] = useState<{ hits: { session: string; uuid: string; text: string }[]; indexed: number; total: number } | null>(null), [seen, setSeen] = useState<Record<string, number>>(() => JSON.parse(localStorage.getItem("relay.seen") ?? "{}")), { act, note, setNote } = useAct();
   const { view, side, tabs } = st, isHost = live.me?.role === "host", online = live.status === "online";
@@ -78,11 +79,14 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
   const openFile = useCallback((p: string) => void act(async () => { const f = await live.api("GET", "/api/find?path=" + encodeURIComponent(p)); setTarget({ ...f, n: Date.now() }); setPane("files"); }), [live]);
   const ui: Ui = { prefs, setPrefs, openFile, follow, setFollow };
   const pairs = live.events.filter((e) => e.kind === "pair_request").length;
+  useEffect(() => { void sh.load(); }, [dlg]);
+  // Saved friends go by their name, not their address.
+  useEffect(() => { if (!online || live.conn.host) return; live.api("GET", "/api/me").then((m) => { if (m.host) { setHostName(m.host); if (hasLocalHost()) void remember(live.conn.base, m.host, live.conn.token).catch(() => {}); } }, () => {}); }, [live, online]);
   const leave = () => { void remember(live.conn.base, "", "").finally(() => swap(null)); };
 
   useTitle(live.status === "online" ? sessions.filter((s) => !s.archived && unread(s)).length + runs.filter((r) => r.state === "waiting").length : 0);
-  if (live.status === "pending") return <main className="gate"><form><h1>Almost there</h1><p>Tell your friend this number. They press Yes, and you're in.</p><p className="verify">{live.me?.verify}</p><div className="row"><button type="button" onClick={leave}>Cancel</button>{hasLocalHost() && <button type="button" onClick={() => swap(null)}>Open this PC's workspace</button>}</div></form></main>;
-  if (live.status === "revoked") return <main className="gate"><form><h1>This PC no longer has access</h1><p>The host removed it, or its pairing is no longer valid. Files you already downloaded are still yours.</p><div className="row"><button type="button" className="primary" onClick={leave}>{hasLocalHost() ? "Open this PC's workspace" : "Join with a new invitation"}</button></div></form></main>;
+  if (live.status === "pending") return <main className="gate"><form><h1>Almost there</h1><p>Tell your friend this number. They press Yes, and you're in.</p><p className="verify">{live.me?.verify}</p><div className="row"><button type="button" onClick={leave}>Cancel</button>{hasLocalHost() && <button type="button" onClick={() => swap(null)}>Go back to my Claude</button>}</div></form></main>;
+  if (live.status === "revoked") return <main className="gate"><form><h1>This PC no longer has access</h1><p>The host removed it, or its pairing is no longer valid. Files you already downloaded are still yours.</p><div className="row"><button type="button" className="primary" onClick={leave}>{hasLocalHost() ? "Go back to my Claude" : "Join with a new invitation"}</button></div></form></main>;
 
   const name = (s: Session) => s.customTitle || s.summary, f = q.trim().toLowerCase(), match = (s: Session) => !f || [s.customTitle, s.summary, s.cwd].some((x) => x?.toLowerCase().includes(f));
   const open = new Set(runs.filter((r) => ["starting", "running", "waiting", "idle"].includes(r.state)).map((r) => r.sessionId));
@@ -96,6 +100,7 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
   return <UiCtx.Provider value={ui}><div className={`shell ${pane ? (pane === "files" ? "widepane" : "") : "nopane"}`}>
       <nav aria-label="Chats"><div className="list">
         <div className="brand"><img src="/icon.svg" alt="" width={20} height={20} />Claude Relay</div>
+        <button className="item switch" onClick={() => setDlg("where")}><i className={sh.s?.network || !live.conn.host ? "dot running" : "dot"} /><span>Share or join<small>{!live.conn.host ? `You're with ${hostName || "your friend"}` : sh.s?.network ? "Sharing is on" : sh.s ? "Sharing is off" : "On this PC"}</small></span></button>
         <button className={k === "new" ? "item on" : "item"} onClick={() => go({ kind: "new" })}><i className="glyph">+</i><span>New chat</span></button>
         {isHost && <button className="item" onClick={() => setDlg("people")}><i className="glyph">&#9675;</i><span>Invite a friend</span>{pairs > 0 && <PendingDot live={live} mark={pairs + live.policy} />}</button>}
         <input type="search" aria-label="Search chats and messages" placeholder="Search chats and messages" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -105,7 +110,7 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
         {f.length > 1 && <section><h2>In messages</h2>{hits?.hits.map((h, i) => <button key={i} className="item hit" onClick={() => go({ kind: "chat", id: h.session, at: h.uuid })}><span>{label({ kind: "chat", id: h.session })}<small>{h.text}</small></span></button>)}<p className="muted cover">{!hits ? "Searching" : `${hits.hits.length ? "" : "No messages match. "}${hits.indexed < hits.total ? `Searched ${hits.indexed} of ${hits.total} chats so far. The rest are still being indexed.` : `Searched all ${hits.total} chats.`}`}</p></section>}
         {old.length > 0 && <section><button className="ghost" aria-expanded={arch} onClick={() => setArch(!arch)}>{arch ? "Hide" : "Show"} archived ({old.length})</button>{arch && old.map(item)}</section>}
         {err && <p className="bad">{err}</p>}{!err && !sessions.length && online && <p className="muted cover">Loading chats</p>}{!f && <p className="muted cover">{cover}</p>}</div>
-        <button className="me" onClick={() => setDlg("settings")} aria-label="Settings"><i style={{ background: live.me?.color }} /><span className="grow"><strong>{live.me?.name ?? "Connecting"}</strong><small className={`state ${live.status}`} role="status">{online ? (isHost ? "Hosting on this PC" : "Connected to host") : live.status === "offline" ? `Offline since ${when(live.lastSync)}` : "Connecting"}</small></span><b aria-hidden>&#9881;</b></button>
+        <button className="me" onClick={() => setDlg("settings")} aria-label="Settings"><i style={{ background: live.me?.color }} /><span className="grow"><strong>{live.me?.name ?? "Connecting"}</strong><small className={`state ${live.status}`} role="status">{online ? (isHost ? "On this PC" : `With ${hostName || "your friend"}`) : live.status === "offline" ? `Offline since ${when(live.lastSync)}` : "Connecting"}</small></span><b aria-hidden>&#9881;</b></button>
       </nav>
       <div className="center"><Lost live={live} /><UpdateBar busy={runs.some((r) => ["running", "waiting"].includes(r.state))} /><div className="topbar">
         {tabs.length > 1 && <div className="tabs">{tabs.map((t) => <span key={keyOf(t)} className={keyOf(t) === k ? "tab on" : "tab"}><button aria-current={keyOf(t) === k ? "page" : undefined} onClick={() => go(t)}>{label(t)}</button><button aria-label={`Close ${label(t)}`} onClick={() => shut(keyOf(t))}>×</button></span>)}</div>}
@@ -117,9 +122,10 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
         <div className="views"><main className="chat">{render(view)}</main>{side && <section className="chat second" aria-label="Second chat">{render(side)}</section>}</div></div>
       {pane && <aside aria-label={pane}>{pane === "talk" ? <Talk live={live} /> : pane === "files" ? <Files live={live} target={target} /> : pane === "builds" ? <Builds live={live} /> : <Downloads live={live} openFolder={hasLocalHost() ? () => void act(() => shell("openDownloads")) : undefined} />}</aside>}
       {dlg === "people" && <People live={live} close={() => setDlg("")} />}
+      {dlg === "where" && <Where live={live} sh={sh} close={() => setDlg("")} share={() => setDlg("people")} join={join} swap={swap} />}
       {dlg === "settings" && <Settings live={live} close={() => setDlg("")} setup={setup} join={join} swap={swap} />}
       {dlg === "find" && <Palette close={() => setDlg("")} items={[...tabs.map((t) => ({ t: label(t), h: "Open tab", f: () => go(t) })), ...runs.map((r) => ({ t: r.title, h: stateText[r.state], f: () => go({ kind: "run", id: r.id }) })), ...sessions.map((s) => ({ t: name(s), h: folder(s.cwd), f: () => go({ kind: "chat", id: s.sessionId }) })),
-        { t: "New chat", h: "Command", f: () => go({ kind: "new" }) }, { t: "Settings", h: "Command", f: () => setDlg("settings") }, ...(["talk", "files", "builds", "downloads"] as const).map((p) => ({ t: { talk: "Discussion", files: "Files", builds: "Builds", downloads: "Downloads" }[p], h: "Panel", f: () => setPane(p) }))]} />}
+        { t: "Share or join", h: "Command", f: () => setDlg("where") }, { t: "New chat", h: "Command", f: () => go({ kind: "new" }) }, { t: "Settings", h: "Command", f: () => setDlg("settings") }, ...(["talk", "files", "builds", "downloads"] as const).map((p) => ({ t: { talk: "Discussion", files: "Files", builds: "Builds", downloads: "Downloads" }[p], h: "Panel", f: () => setPane(p) }))]} />}
       <Pointers live={live} nav={k} /><Toasts live={live} since={start} />
     </div></UiCtx.Provider>;
 }

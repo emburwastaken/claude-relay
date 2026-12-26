@@ -12,7 +12,7 @@ fn event(seq: i64, run: &Option<String>, kind: &str, data: &Value, ts: i64) -> V
     json!({ "t": "event", "seq": seq, "run": run, "kind": kind, "data": data, "ts": ts })
 }
 
-pub async fn run(app: App, sock: WebSocket) {
+pub async fn run(app: App, sock: WebSocket, remote: bool) {
     let (mut tx, mut rx) = sock.split();
     macro_rules! send { ($v:expr) => {
         // A stalled client is dropped here; it reconnects and replays from its last position.
@@ -27,6 +27,7 @@ pub async fn run(app: App, sock: WebSocket) {
     };
     let conn = uuid::Uuid::new_v4().to_string();
     let mut bus = app.bus.subscribe(); // before replay, so nothing falls between the two
+    if remote && !app.has_network() { return; } // sharing stopped while this was connecting
     let mut last = hello["since"].as_i64().unwrap_or(0);
     let newest: i64 = app.db.lock().unwrap().c.query_row("SELECT COALESCE(max(seq),0) FROM events", [], |r| r.get(0)).unwrap_or(0);
     if last > newest { last = 0; } // the host was restored to an earlier point
@@ -58,6 +59,7 @@ pub async fn run(app: App, sock: WebSocket) {
                 match &b {
                     Bus::Event { seq, run, kind, data, ts } => { if *seq > last { last = *seq; send!(event(*seq, run, kind, data, *ts)); } }
                     Bus::Live { msg, .. } => send!(msg),
+                    Bus::Closed => if remote { send!(json!({ "t": "closed" })); return },
                     Bus::Policy => send!(json!({ "t": "policy", "device": d })),
                 }
             }
