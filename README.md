@@ -41,6 +41,10 @@ A panel opens and walks you through connecting. Both friends install the same wa
 
 Download **[install.bat](https://github.com/emburwastaken/claude-relay/raw/main/install.bat)** (right-click the link → *Save link as…*), then **double-click it**. It asks for Administrator — click **Yes** — and does everything above for you. If Windows shows a blue "Windows protected your PC" box, click **More info → Run anyway** (it's just a new file, not a known one yet).
 
+### Can't reach GitHub at all? (offline bundle)
+
+If the person you're inviting has GitHub blocked on their network, grab **[Claude-Relay-offline.zip](https://github.com/emburwastaken/claude-relay/releases/latest)** from the latest release and send it to them any other way (chat, email, USB). It contains the whole add-on, a double-click installer, and a plain-English READ ME — they never touch GitHub. They still need the free Claude app (claude.ai/code) and Tailscale (tailscale.com), neither of which is GitHub.
+
 ---
 
 ## What you can do

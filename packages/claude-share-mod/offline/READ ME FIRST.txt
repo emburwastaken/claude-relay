@@ -1,0 +1,110 @@
+============================================================
+  CLAUDE RELAY  -  how to set it up (about 5 minutes)
+============================================================
+
+Hi! A friend sent you this so the two of you can use the same
+Claude together - you'll each be able to see the other's chats
+and lend a hand, even when one of you is away.
+
+Everything you need is already in this folder. You do NOT need
+to download anything from GitHub. Just follow the steps below.
+
+Take your time - it's just a few clicks. If you get stuck on any
+step, send a screenshot to the friend who gave you this.
+
+
+------------------------------------------------------------
+  BEFORE YOU START - two free apps
+------------------------------------------------------------
+
+1) The Claude app.
+   - If you don't have it: go to   claude.ai/code   and install it.
+   - IMPORTANT: open it once after installing, and sign in, so it
+     can finish setting itself up. Then you can close it.
+
+2) Tailscale (the private link between your two PCs).
+   - Go to   tailscale.com/download   install it, and sign in.
+   - You only do this once. After that it just sits quietly in the
+     background - you never have to open it again.
+
+(You can also do Tailscale later - the installer will remind you.)
+
+
+------------------------------------------------------------
+  THE EASY WAY  -  just double-click
+------------------------------------------------------------
+
+1) In THIS folder, double-click the file named:
+
+       INSTALL - double-click me.bat
+
+2) Windows may show a blue box that says "Windows protected
+   your PC". This is normal for a new file. Click:
+
+       More info   ->   Run anyway
+
+3) A black window opens and sets everything up by itself.
+   When it says "Done!", you can close it.
+
+4) FULLY quit Claude: right-click the Claude icon near the clock
+   (bottom-right of your screen) and click Quit. Then open Claude
+   again. (A normal window-close is not enough - it has to be Quit.)
+
+5) In Claude, open a Code chat and type:    /friend
+   A panel opens on the side and walks you through connecting.
+
+That's it!  Keep this folder - please don't delete it.
+
+
+------------------------------------------------------------
+  IF THE DOUBLE-CLICK DIDN'T WORK  -  the by-hand way
+------------------------------------------------------------
+
+This does the exact same thing, by hand. It takes a minute.
+
+1) Open the Claude app once and sign in (if you haven't yet),
+   then close it.
+
+2) Open File Explorer (the folder icon on your taskbar). Click
+   the address bar at the very top, type this, and press Enter:
+
+       %USERPROFILE%\.claude\skills
+
+   - If it says the folder doesn't exist: go to
+         %USERPROFILE%\.claude
+     first, make a NEW folder named exactly   skills   (all
+     lowercase), and open it.
+
+3) Copy the folder named   relay-share   (it's in THIS folder,
+   next to this text file) INTO that skills folder. You should
+   end up with:
+
+       %USERPROFILE%\.claude\skills\relay-share\
+
+4) Fully quit Claude (right-click its icon near the clock, Quit)
+   and open it again.
+
+5) Open a Code chat and type:    /friend
+
+
+------------------------------------------------------------
+  QUICK HELP
+------------------------------------------------------------
+
+- "/friend isn't a command"
+      You didn't FULLY quit Claude. Right-click its icon near the
+      clock, click Quit, then open it again. Opening a new chat
+      is not enough.
+
+- "It can't find my friend's PC"
+      Make sure BOTH of you have Tailscale installed and signed
+      in, both PCs are on, and Claude is open on both. Your friend
+      also has to "Share" their PC with you in Tailscale, and you
+      accept that share link.
+
+- Still stuck?
+      Send a screenshot to the friend who sent you this folder.
+      They can see what's happening on their side and help.
+
+Have fun working together!
+============================================================

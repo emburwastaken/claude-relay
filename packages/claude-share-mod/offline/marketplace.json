@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "relay-local",
+  "description": "Claude Relay — offline install",
+  "owner": { "name": "emburwastaken" },
+  "plugins": [
+    {
+      "name": "relay-share",
+      "source": "./relay-share",
+      "description": "Use Claude Code together with a friend: see their chats, send messages and approve things from your own Claude.",
+      "icon": "./relay-share/icon.svg"
+    }
+  ]
+}
