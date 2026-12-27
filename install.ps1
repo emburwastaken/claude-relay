@@ -24,9 +24,10 @@ function Fix-Connectivity {
   $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   if ($admin) {
     try {
-      $active = Get-NetIPConfiguration -EA SilentlyContinue | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' }
-      foreach ($a in $active) { Set-DnsClientServerAddress -InterfaceIndex $a.InterfaceIndex -ServerAddresses ('1.1.1.1','8.8.8.8') -EA SilentlyContinue }
-      ipconfig /flushdns | Out-Null
+      # Skip Tailscale / WireGuard / VPN adapters - changing their DNS can break the connection Relay needs.
+      $active = Get-NetIPConfiguration -EA SilentlyContinue | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin' }
+      foreach ($a in $active) { Set-DnsClientServerAddress -InterfaceIndex $a.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') -EA SilentlyContinue }
+      Clear-DnsClientCache -EA SilentlyContinue
       Write-Good "Switched DNS to Cloudflare (1.1.1.1) + Google (8.8.8.8). This also helps other blocked sites."
       Write-Host "   To undo later: Settings > Network & internet > your connection > DNS server > set back to Automatic."
     } catch {}

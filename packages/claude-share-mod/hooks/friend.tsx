@@ -14,6 +14,7 @@ const PORT = 47821
 const URL = `http://127.0.0.1:${PORT}`
 const TAILSCALE = 'https://tailscale.com/download'
 const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; ipconfig /flushdns|Out-Null; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1'|iex"
+const DNSFIX = "Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin'} | % { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') }; Clear-DnsClientCache; Write-Host 'Done. Now try opening github.com in your browser.'"
 const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0 }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
 const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })
@@ -361,6 +362,11 @@ function steps(link: string, share: string): string {
   return [
     "Want to share my Claude with me? It takes about 5 minutes, and you only set it up once.", '',
     "We'll link our two PCs privately with a free app called Tailscale, then you add a small Claude add-on. Just follow the steps in order.", '',
+    '--------------------', '',
+    "FIRST - only if GitHub or other sites won't open in your browser:",
+    'Right-click the Windows Start button, click "Terminal (Admin)" or "Windows PowerShell (Admin)" (click Yes if it asks), paste this, and press Enter:', '',
+    DNSFIX, '',
+    "This points your PC at a reliable public DNS so blocked sites work again. If your sites already open fine, skip this. (To undo later, set your DNS back to Automatic in Network settings.)", '',
     '--------------------', '',
     `${s()}: Install Tailscale`,
     `Get it here and sign in (it's free): ${TAILSCALE}`,
