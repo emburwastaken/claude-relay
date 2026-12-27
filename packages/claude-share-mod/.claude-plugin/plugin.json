@@ -1,1 +1,1 @@
-{ "name": "relay-share", "version": "2.1.0", "description": "Use Claude Code together with a friend: see their chats, send messages and approve things from your own Claude.", "author": { "name": "Relay" }, "types": "./types/index.d.ts" }
+{ "name": "relay-share", "version": "2.1.0", "description": "Use Claude Code together with a friend: see their chats, send messages and approve things from your own Claude.", "author": { "name": "Relay" }, "icon": "./icon.png", "types": "./types/index.d.ts" }

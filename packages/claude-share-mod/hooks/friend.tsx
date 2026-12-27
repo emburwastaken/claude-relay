@@ -15,6 +15,8 @@ const URL = `http://127.0.0.1:${PORT}`
 const TAILSCALE = 'https://tailscale.com/download'
 const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex"
 const DNSFIX = "Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin'} | % { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') }; Clear-DnsClientCache; Write-Host 'Done. Now try opening github.com in your browser.'"
+// The Relay mark — the same icon the desktop app used. Drawn as a small logo at the top of the panel on surfaces that can show SVG.
+const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="58" fill="#cf6646"/><g transform="translate(7 5)"><path d="M116.8 117.4L130.6 190.2L118.1 195.0L108.9 118.5ZM112.7 119.2L84.9 176.9L73.8 174.3L105.7 115.4ZM108.7 118.4L47.7 156.8L38.2 146.0L104.8 111.4ZM105.6 115.4L39.7 110.9L37.9 99.7L106.5 107.4ZM104.8 111.3L45.1 67.5L51.0 55.5L109.9 105.1ZM106.3 107.5L82.5 43.8L93.0 37.2L114.0 105.1ZM109.8 105.1L127.4 31.1L140.7 31.8L117.5 107.3ZM113.8 105.0L161.2 59.0L170.7 65.2L119.1 111.0ZM117.3 107.1L187.9 92.4L192.9 104.8L118.6 115.0Z" fill="#fffaf3" stroke="#fffaf3" stroke-width="7" stroke-linejoin="round"/><path d="M130 130l24 82 18-34 36-14Z" fill="#fffaf3" stroke="#fffaf3" stroke-width="10" stroke-linejoin="round"/></g></svg>'
 const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0, openDraft: false }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
 const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })
@@ -464,7 +466,13 @@ export function friend(on: On): void {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if (e.surface !== 'desktop' && e.surface !== 'terminal') return next(e)
-    const { Box, Button, Client, Code, Image, Input, Markdown, Progress, Select, Text } = $.ui.resolve(e)
+    const els = $.ui.resolve(e)
+    const { Box, Button, Client, Code, Image, Input, Markdown, Progress, Select, Text } = els
+    // The Relay mark at the top of the panel, so it feels like the app. SVG only on surfaces that draw it (desktop); a small glyph on the terminal.
+    const Svg = (els as { Svg?: typeof Box }).Svg
+    const brand = Svg
+      ? <Box gap="sm" alignItems="center"><Svg {...({ source: LOGO, alt: 'Claude Relay', width: 20, height: 20 } as any)} /><Text weight="semibold">Claude Relay</Text></Box>
+      : <Text weight="semibold" color="#cf6646">◆ Claude Relay</Text>
     const now = await read($, state)
     live.isOpen = true
     const note = now.note !== '' && <Text color="warning">{now.note}</Text>
@@ -576,6 +584,7 @@ export function friend(on: On): void {
     if (now.step === 'start') {
       return (
         <Box flexDirection="column" gap="lg" padding="md">
+          {brand}
           {!p.seenTour && (
             <Box flexDirection="column" gap="sm" padding="md" borderStyle="round" borderColor="promptBorder">
               <Text weight="semibold">Welcome to Claude Relay</Text>
@@ -672,6 +681,7 @@ export function friend(on: On): void {
     const isOnePointed = (k: string): boolean => p.hasCursors && k !== '' && them?.point?.k === k
     return (
       <Box flexDirection="column" gap="md" padding="md">
+        {brand}
         {waiting}
         {now.update !== '' && (
           <Box gap="sm" alignItems="center" justifyContent="space-between">
