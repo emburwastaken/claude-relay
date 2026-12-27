@@ -20,7 +20,7 @@ type Block = { type: string; [field: string]: unknown }
 // Commands a friend may run by typing them. Anything else that starts with a slash goes to Claude as plain words.
 const COMMANDS = new Set(['compact', 'clear', 'model', 'effort', 'context'])
 const INVITE = /http:\/\/(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})\/?#([0-9a-f]{16,})/i
-export const live = { status: 'idle' as string, isPaused: false, turn: '', id: '', invite: '', isTicking: false, isPulling: false, room: 0, folder: '', since: 0, typing: 0, busyAt: 0, point: null as Point, isAwake: false, infoAt: 0, info: {} as Record<string, unknown>, rows: new Map<string, string>(), marked: new Set<string>(), said: new Set<string>(), isRoomLoaded: false, isOn: false, wasShown: false, checkAt: 0, readAt: 0, beatAt: 0, sent: '', done: [] as string[], had: new Set<string>(), incoming: '' }
+export const live = { status: 'idle' as string, isPaused: false, turn: '', id: '', invite: '', isTicking: false, isPulling: false, room: 0, folder: '', since: 0, typing: 0, busyAt: 0, point: null as Point, isAwake: false, infoAt: 0, info: {} as Record<string, unknown>, rows: new Map<string, string>(), marked: new Set<string>(), said: new Set<string>(), isRoomLoaded: false, isOn: false, wasShown: false, checkAt: 0, readAt: 0, beatAt: 0, sent: '', done: [] as string[], had: new Set<string>(), incoming: '', draft: '' }
 
 // Tailscale's own addresses, or this PC. Never the open internet.
 function isPrivate(ip: string): boolean {
@@ -53,7 +53,13 @@ function clean(blocks: readonly Block[]): Block[] {
       return [{ type: 'tool_use', id: b.id, name: b.name, input: input.length > 30_000 ? { shortened: input.slice(0, 30_000) } : b.input }]
     }
     if (b.type === 'tool_result') return [{ type: 'tool_result', tool_use_id: b.tool_use_id, is_error: b.is_error, content: cut(flat(b.content), 6000) }]
-    return b.type === 'image' || b.type === 'document' ? [{ type: 'text', text: `[${b.type}]` }] : []
+    // Keep a small PNG so a friend can see a picture that was shared; the engine has already downscaled it. Larger or other formats stay as a label, to keep the sync light.
+    if (b.type === 'image') {
+      const src = (b as { source?: { type?: string; media_type?: string; data?: string } }).source
+      const data = src?.type === 'base64' && src.media_type === 'image/png' ? String(src.data ?? '') : ''
+      return data && data.length < 260_000 ? [b] : [{ type: 'text', text: '[image]' }]
+    }
+    return b.type === 'document' ? [{ type: 'text', text: '[document]' }] : []
   })
 }
 export async function getRules($: $): Promise<Rules> {
@@ -73,7 +79,7 @@ export async function roomDo($: $, op?: object): Promise<string> {
   if (!c || !live.isOn) return "You're not connected right now."
   try {
     const r = await getRules($)
-    const here: Here = { isAway: r.isAway, status: r.status, typing: live.typing, point: live.point, chat: live.id, tz: -new Date().getTimezoneOffset() }
+    const here: Here = { isAway: r.isAway, status: r.status, typing: live.typing, point: live.point, chat: live.id, tz: -new Date().getTimezoneOffset(), ...(live.draft ? { draft: live.draft } : {}) }
     const got = await call<Partial<Room>>($, c, 'POST', '/api/friends/room', { rev: live.room, here, ...(op ? { op } : {}) })
     if (got.status !== 200) return got.data.error ?? "That didn't work. Try again."
     if (got.data.items) await setRoom($, got.data as Room)

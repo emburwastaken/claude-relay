@@ -15,7 +15,7 @@ const URL = `http://127.0.0.1:${PORT}`
 const TAILSCALE = 'https://tailscale.com/download'
 const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex"
 const DNSFIX = "Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin'} | % { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') }; Clear-DnsClientCache; Write-Host 'Done. Now try opening github.com in your browser.'"
-const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0 }
+const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0, openDraft: false }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
 const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })
 const prefs = atom({ plugin: 'relay-share', key: 'prefs' } as const, PREFS, { shape: 'prefs-1' })
@@ -149,6 +149,7 @@ function toLines(messages: { role: string; content: any; ts?: number }[]): Line[
   return messages.flatMap(m => (Array.isArray(m.content) ? m.content : [])
     .flatMap((b: any): Line[] => {
       if (b.type === 'text') return [{ k: mark(String(b.text)), who: m.role === 'user' ? 'person' : 'claude', text: cut(String(b.text).replace(/^([^\n]{1,60}?) says, through Relay: /, '$1: '), 8000), ts: m.ts }]
+      if (b.type === 'image' && b.source?.type === 'base64' && typeof b.source.data === 'string') return [{ k: mark(`img${b.source.data.length}`), who: m.role === 'user' ? 'person' : 'claude', text: '', png: b.source.data, ts: m.ts }]
       return b.type === 'tool_use' ? [{ k: '', who: 'tool', text: `${b.name} ${String(b.input?.command ?? b.input?.file_path ?? b.input?.pattern ?? b.input?.description ?? '').split('\n')[0]!.slice(0, 120)}`.trim() }] : []
     })).slice(-80)
 }
@@ -181,7 +182,7 @@ async function alert($: $, title: string, text: string, kind: 'ask' | 'done' | '
 async function roomSync($: $, op?: object): Promise<string> {
   const now = await read($, state)
   const p = await read($, prefs)
-  const here = { status: p.status, point: p.hasCursors ? live.point : null, chat: now.at.split('~')[1] ?? '', tz: -new Date().getTimezoneOffset() }
+  const here = { status: p.status, point: p.hasCursors ? live.point : null, chat: now.at.split('~')[1] ?? '', tz: -new Date().getTimezoneOffset(), ...(mine.draft ? { draft: mine.draft } : {}) }
   const got = await host<Partial<Room>>($, 'POST', `/api/friends/room/${live.device}`, { rev: live.room, here, ...(op ? { op } : {}) })
   if (got.status !== 200) return got.data.error ?? "That didn't work. Try again."
   if (!got.data.items) return ''
@@ -685,9 +686,16 @@ export function friend(on: On): void {
             : !chat ? `An earlier chat on ${who}'s PC. To write in it, ask them to open it in Claude.`
             : !chat.live ? `${who}'s PC isn't answering. It may be off or asleep.`
             : chat.asks.length ? `${who}'s Claude needs an answer.` : chat.state === 'idle' ? `${who}'s Claude is ready.` : `${who}'s Claude is working.`}
-          {them?.isAway ? ` ${who} is away.` : them?.typing && time - them.typing < 12_000 ? ` ${who} is typing.` : ''}
+          {them?.isAway ? ` ${who} is away.` : them?.typing && !them?.draft && time - them.typing < 12_000 ? ` ${who} is typing.` : ''}
           {them?.status ? ` ${who}: ${them.status}` : ''}
         </Text>
+        {them?.draft ? (
+          <Box flexDirection="column" gap="xs" padding="sm" borderStyle="round" borderColor="promptBorder">
+            <Text color="info">✎ {who} is typing…</Text>
+            <Text>{now.openDraft || them.draft.length <= 200 ? them.draft : `${them.draft.slice(0, 200)}…`}</Text>
+            {them.draft.length > 200 && <Box><Button key="draftmore" label={now.openDraft ? 'Show less' : 'Show more'} onPress={() => void set($, { openDraft: !now.openDraft })} /></Box>}
+          </Box>
+        ) : null}
 
         {now.tab === 'together' && together}
 
@@ -807,7 +815,7 @@ export function friend(on: On): void {
               <Box flexDirection="column" gap="xs">
                 <Box {...(l.who === 'person' ? { backgroundColor: 'userMessageBackground', padding: 'sm' as const } : {})}>
                   {l.ts && <Text dimColor size="footnote">{timeOf(l.ts, time)}</Text>}
-                  {l.who === 'claude' ? <Markdown text={l.text} /> : <Text>{l.text}</Text>}
+                  {l.png ? <Image source={{ png: l.png }} columns={Math.min(40, e.props.bodyColumns - 6)} rows={14} alt="shared image" /> : l.who === 'claude' ? <Markdown text={l.text} /> : <Text>{l.text}</Text>}
                   {p.hasCursors && l.k !== '' && canWrite && <Box position="absolute" top={0} left={0} width="100%" height="100%"><Client key={`t-${n}`} module="./track.tsx" props={{ k: l.k }} width="100%" height="100%" /></Box>}
                   {isOnePointed(l.k) && <Box position="absolute" top={0} left={Math.round((them!.point!.x) * Math.max(0, e.props.bodyColumns - who.length - 8))}><Client key={`c-${n}`} module="./cursor.tsx" props={{ name: who, color: chat?.friend ? '#2f7f86' : '#777777' }} /></Box>}
                 </Box>
@@ -854,7 +862,7 @@ export function friend(on: On): void {
             {chat && chat.queued > 0 && <Text dimColor>Sending</Text>}
             {note}
             {chat?.live && !chat.canSend && <Text dimColor>{who} lets you watch. To write here, they click Allow everything in their Claude.</Text>}
-            {canWrite && <Input key="say" rows={3} placeholder={`Message ${who}'s Claude`} submitLabel="send" value="" onSubmit={text => void send($, chat, text)} />}
+            {canWrite && <Input key="say" rows={3} placeholder={`Message ${who}'s Claude`} submitLabel="send" value="" onInput={v => { mine.draft = v.slice(0, 2000) }} onSubmit={text => { mine.draft = ''; void send($, chat, text) }} />}
             {canWrite && (
               <Box gap="sm" flexWrap="wrap">
                 {chat.state !== 'idle' && <Button key="stop" label="Stop" onPress={() => void act($, () => host($, 'POST', `/api/friends/chat/${encodeURIComponent(chat.id)}/stop`))} />}

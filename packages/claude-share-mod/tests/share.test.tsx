@@ -137,6 +137,42 @@ test('the person sharing gets their own settings', async ($, on) => {
   await ui.unmount()
 })
 
+test('a guest sees the host typing in real time, with show more for a long draft', async ($, on) => {
+  const long = 'blue, but check the contrast first because '.repeat(8)
+  const state = { view: null as any, conn: null as any, friend: friend({}), room: { rev: 1, items: [], them: { draft: long } } } as any
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /is typing/ })).toBeDefined()
+  expect(await ui.find({ key: 'draftmore' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a short draft shows in full with no show-more button', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({}), room: { rev: 1, items: [], them: { draft: 'try the blue one' } } } as any
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /try the blue one/ })).toBeDefined()
+  expect(await ui.find({ key: 'draftmore' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a shared picture is drawn as an image, not a text label', async ($, on) => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  const state = { view: null as any, conn: null as any, friend: friend({ lines: [{ who: 'person', text: '', k: 'img1', png }] }), room: { rev: 1, items: [], them: null } } as any
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Image' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the host band shows what the guest is typing into their Claude', async ($, on) => {
+  const state = { view: { status: 'on', number: '1', host: 'Sky', isShown: true, isFull: true }, conn: null as any, room: { rev: 1, items: [], them: { draft: 'can you check the logs' } } } as any
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...ABOVE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /can you check the logs/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('secret files, risky commands and message names', async () => {
   for (const p of ['.env', 'a/.env.local', 'keys/id_rsa', 'x.pem', '.git/config', 'a\\.ssh\\config', '.npmrc']) expect(isSecretFile(p)).toBe(true)
   for (const p of ['src/env.ts', 'README.md', 'environment/a.txt', '.gitignore']) expect(isSecretFile(p)).toBe(false)

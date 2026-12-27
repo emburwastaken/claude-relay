@@ -1,9 +1,9 @@
 import { atom, memberOf, read } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Mark, Point } from '../types'
+import type { Mark, Point, Room } from '../types'
 import { hideAll } from './answers'
-import { RULES, mark, risk } from './common'
+import { ROOM, RULES, mark, risk } from './common'
 import { chosen, friend, look, openPane, pointAt } from './friend'
 import { call } from './net'
 import { begin, change, connect, getRules, isShown, leave, live, load, pull, roomDo, show, tick } from './share'
@@ -12,6 +12,7 @@ import { begin, change, connect, getRules, isShown, leave, live, load, pull, roo
 const rules = atom({ plugin: 'relay-share', key: 'rules' } as const, RULES, { shape: 'rules-1' })
 const points = atom({ plugin: 'relay-share', key: 'points' } as const, [] as Mark[])
 const view = atom({ plugin: 'relay-share', key: 'view' } as const, null, { shape: 'share-1' })
+const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })
 
 // Keeps a small, always-visible line in Claude's status bar so sharing feels like a built-in feature,
 // not a side panel you have to open. Cleared when nothing is connected.
@@ -33,6 +34,8 @@ export const register: Register = on => {
     $.clock.every(1200, () => void pull($))
     $.clock.every(2000, () => void look($))
     $.clock.every(3000, () => void presence($))
+    // Keep the shared space in step both ways, so the host also sees what a guest is typing. roomDo does nothing until this side is a connected host.
+    $.clock.every(2500, () => void roomDo($))
     return next(e)
   })
 
@@ -111,6 +114,8 @@ export const register: Register = on => {
   on('prompt.change', ($, e, next) => {
     if (e.text) void $.clock.now().then(at => { live.typing = at })
     else live.typing = 0
+    // Share the draft itself (not just "is typing") so a friend watching can read along, but only for a chat that is actually shared, and capped so it stays light.
+    live.draft = live.wasShown && e.text ? e.text.slice(0, 2000) : ''
     return next(e)
   })
 
@@ -123,7 +128,7 @@ export const register: Register = on => {
     const marks = await read($, memberOf(points, e))
     if (now?.status !== 'on' || !now.isShown || (e.surface !== 'desktop' && e.surface !== 'terminal')) return next(e)
     const limits = await read($, rules)
-    const isLive = limits.hasCursors && !limits.isLight
+    const isLive = limits.hasCursors
     if (!marks.length && !isLive) return next(e)
     const { Box, Client, Text } = $.ui.resolve(e)
     const columns = e.viewport?.columns ?? 80
@@ -150,6 +155,8 @@ export const register: Register = on => {
     const now = await read($, view)
     if (!now || e.props.hasSurvey) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
+    const them = (await read($, room)).them
+    const guestDraft = now.status === 'on' && them?.draft ? them.draft : ''
     if (now.status === 'ask') {
       return (
         <Box flexDirection="column" gap="sm">
@@ -172,6 +179,13 @@ export const register: Register = on => {
       )
     }
     return (
+      <Box flexDirection="column" gap="xs">
+      {guestDraft !== '' && (
+        <Box>
+          <Text color="info">✎ {now.host} is typing: </Text>
+          <Text dimColor>{guestDraft.length > 140 ? `${guestDraft.slice(0, 140)}…` : guestDraft}</Text>
+        </Box>
+      )}
       <Box gap="md" alignItems="center" justifyContent="space-between">
         <Text>
           <Text color={now.isShown ? 'success' : 'inactive'}>●</Text> {now.host} {now.isPaused ? "can't see this chat while sharing is paused" : !now.isShown ? "can't see this chat" : now.isFull ? 'has full control of this chat' : 'can watch this chat'}
@@ -184,6 +198,7 @@ export const register: Register = on => {
             : <Button key="show" label="Show this chat" onPress={() => void change($, (c, id) => ({ shown: [...c.shown.filter(x => x !== id).slice(-200), id], hidden: c.hidden.filter(x => x !== id) }))} />}
           <Button key="leave" label="Disconnect" onPress={() => void leave($)} />
         </Box>
+      </Box>
       </Box>
     )
   })

@@ -44,12 +44,29 @@ A panel opens and walks you through connecting. Both friends install the same wa
 - See all of your friend's Claude chats, live
 - Type messages, approve or deny what Claude does, change model and effort
 - Browse and read files in their project
-- Live cursors, emoji reactions, "is typing" indicators
+- See what your friend is typing, live, as they type it (with "show more" for long messages)
+- See pictures shared in a chat
+- Live cursors (on by default) and emoji reactions
 - Notifications with sounds, Do Not Disturb, per-chat mute
 - Weekly and hourly usage limits at a glance
 - Works even when your friend is away
 
 You stay in control: the person hosting chooses whether a friend gets full control or can only watch, and can pause or disconnect at any time with the buttons above their message box.
+
+---
+
+## How it works (and what actually gets installed)
+
+There's **no separate "Relay app" to learn** — everything you do happens **inside Claude**, in the `/friend` panel. That's the whole product.
+
+The one command installs two things, and here's why each is needed:
+
+- **The Relay add-on** — this *is* Relay. It lives inside Claude and adds the `/friend` panel, the live view, approvals, and everything else. This is the only part you ever actually use.
+- **Tailscale** — a small, free background app that creates a private, direct link between your two PCs (so you don't need to open ports, run a server, or trust some company's cloud in the middle). You sign into it once and then forget it — it just sits quietly in the background. You never open it again; Relay uses it for you.
+
+That's it. There's also a tiny helper program the add-on runs on the host's PC to answer the other person — it comes bundled with the add-on, so it's not a separate download or something you manage.
+
+**Will my experience be worse?** No. You use Claude exactly like normal — same app, same chats. Relay just adds the ability to share them. When you're not connected, nothing changes. Tailscale running in the background doesn't slow anything down, and the connection is direct between your two PCs, so it's fast.
 
 ---
 

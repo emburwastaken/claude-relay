@@ -6,10 +6,10 @@ export type Rules = { isAway: boolean; status: string; isLight: boolean; hasCurs
 export type Ask = { id: string; tool: string; detail: string; diff: string; path: string; command: string; why: string; risk: string; canKeep: boolean; questions: { question: string; options: string[] }[] }
 export type Info = { model?: string; context?: number; limits?: { kind: string; used: number }[]; branch?: string; folder?: string; changed?: number; since?: number; isLight?: boolean; version?: string }
 export type Open = { id: string; friend: string; title: string; state: string; canSend: boolean; live: boolean; rev: number; queued: number; info: Info | null; asks: Ask[] }
-export type Line = { who: 'person' | 'claude' | 'tool'; text: string; k: string; ts?: number }
+export type Line = { who: 'person' | 'claude' | 'tool'; text: string; k: string; ts?: number; png?: string }
 export type Item = { id: string; by: string; host: boolean; kind: string; text: string; data?: any; done: boolean; ts: number }
 export type Point = { k: string; x: number; y: number } | null
-export type Here = { isAway?: boolean; status?: string; typing?: number; chat?: string; point?: Point; tz?: number; name?: string } | null
+export type Here = { isAway?: boolean; status?: string; typing?: number; chat?: string; point?: Point; tz?: number; name?: string; draft?: string } | null
 export type Room = { rev: number; items: Item[]; them: Here }
 export type Prefs = { hasSound: boolean; hasAlerts: boolean; isDoneToo: boolean; hasErrors: boolean; hasCommands: boolean; hasCursors: boolean; isQuiet: boolean; isCompact: boolean; status: string; sound: string; names: Record<string, string>; stars: string[]; hidden: string[]; muted: string[]; alertLog: string[]; streak: number; lastDay: string; seenTour: boolean }
 export type Files = { kind: 'changes' | 'folder' | 'file' | 'diff' | 'history' | 'find'; path: string; list: { name: string; path: string; isFolder?: boolean; note?: string }[]; text: string; png: string; note: string }
@@ -32,6 +32,7 @@ export type Friend = {
   update: string
   queue: string[]
   ping: number
+  openDraft: boolean
 }
 
 declare module 'claude-code' {
