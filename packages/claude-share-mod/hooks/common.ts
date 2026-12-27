@@ -1,12 +1,16 @@
 import type { Room, Rules, Prefs } from '../types'
 
-export const VERSION = '2.3.0'
+export const VERSION = '2.4.0'
 export const ROOM: Room = { rev: 0, items: [], them: null }
 export const RULES: Rules = { isAway: false, status: '', isLight: true, hasCursors: true, until: 0, pausedUntil: 0, ownOnly: '', isRiskMine: false, perDay: 0, folders: [], idleDisconnect: 0 }
-export const PREFS: Prefs = { hasSound: true, hasAlerts: true, isDoneToo: true, hasErrors: true, hasCommands: true, hasCursors: true, isQuiet: false, isCompact: false, status: '', sound: 'chimes', names: {}, stars: [], hidden: [], muted: [], alertLog: [], streak: 0, lastDay: '', seenTour: false, reduceMotion: false, seen: {} }
+export const PREFS: Prefs = { hasSound: true, hasAlerts: true, isDoneToo: true, hasErrors: true, hasCommands: true, hasCursors: true, isQuiet: false, isCompact: false, status: '', sound: 'chimes', names: {}, stars: [], hidden: [], muted: [], alertLog: [], streak: 0, lastDay: '', seenTour: false, reduceMotion: false, seen: {}, read: {}, following: '' }
 export const LISTS = [['todo', 'To-do'], ['idea', 'Ideas'], ['decision', 'Decisions'], ['bug', 'Bugs'], ['goal', 'Goals'], ['link', 'Links'], ['read', 'Reading list'], ['prompt', 'Saved messages'], ['pin', 'Pinned messages']] as const
 export const SOUNDS = [['chimes', 'Chimes'], ['Windows Notify System Generic', 'Ding'], ['Windows Notify Calendar', 'Calendar'], ['Windows Notify Email', 'Email'], ['tada', 'Tada'], ['Speech On', 'Pop'], ['Windows Navigation Start', 'Swoosh']] as const
 export const NEWS = `What's new in ${VERSION}:
+• Unread dots on chats, with "Mark all read"
+• "Only ones needing me" filter for the chat list
+• Find a chat by name when you have lots
+• "Only alert me about this chat" to focus on one
 • Long replies collapse with a "Show more" button
 • "~N min read" on long replies
 • "New since you looked" line when you reopen a chat

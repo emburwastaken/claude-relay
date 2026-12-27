@@ -24,7 +24,7 @@ const TIPS: Record<Friend['tab'], string[]> = {
   files: ["Browse the project and open files.", "See what changed, or a file's history.", 'Send a file from your PC by pasting its path.'],
   more: ['Turn notifications, sounds and Do Not Disturb on or off.', 'Reduce motion turns off animations and live cursors.', 'Check the connection if something seems off.'],
 }
-const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0, openDraft: false, showHelp: false, openKeys: [] }
+const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0, openDraft: false, showHelp: false, openKeys: [], onlyAsks: false, chatFind: '' }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
 const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })
 const prefs = atom({ plugin: 'relay-share', key: 'prefs' } as const, PREFS, { shape: 'prefs-1' })
@@ -177,6 +177,7 @@ async function alert($: $, title: string, text: string, kind: 'ask' | 'done' | '
   await setPrefs($, { alertLog: [...p.alertLog, entry].slice(-50) })
   if (p.isQuiet) return
   if (chatId && p.muted.includes(chatId)) return
+  if (p.following && chatId && chatId !== p.following) return
   if (p.hasAlerts) {
     await $.ui.notify(text, { title, key: `friend-${kind}` }).catch(() => undefined)
     void $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '[void][System.Reflection.Assembly]::LoadWithPartialName("Microsoft.VisualBasic"); [Microsoft.VisualBasic.Interaction]::AppActivate((Get-Process -Id $PID).MainWindowTitle)'], { timeoutMs: 3000 }).catch(() => undefined)
@@ -347,6 +348,7 @@ export async function look($: $): Promise<void> {
       if (old?.status === 200) next.past = (old.data.chats ?? []).slice(0, 60).map(c => ({ id: `${device}~${c.id}`, label: `${c.title.slice(0, 50)}${c.folder ? ` (${c.folder})` : ''}` }))
     }
     const c = chats.find(x => x.id === at)
+    if (c && (p2.read[at] ?? -1) !== c.rev) await setPrefs($, { read: { ...p2.read, [at]: c.rev } })
     const key = `${at} ${c ? c.rev : 'past'}`
     if (at && key !== live.readKey) {
       const [device, session] = at.split('~')
@@ -673,9 +675,12 @@ export function friend(on: On): void {
     const who = chat?.friend ?? now.chats[0]?.friend ?? 'Your friend'
     const open = new Set(now.chats.map(c => c.id))
     const isStar = (id: string): boolean => p.stars.includes(id)
+    const unread = (id: string, rev: number): boolean => id !== now.at && rev > (p.read[id] ?? 0)
+    const matches = (s: string): boolean => !now.chatFind || s.toLowerCase().includes(now.chatFind.toLowerCase())
+    const unreadCount = now.chats.filter(c => c.live && unread(c.id, c.rev)).length
     const options = [
-      ...[...now.chats].sort((a, b) => Number(b.asks.length > 0) - Number(a.asks.length > 0) || Number(isStar(b.id)) - Number(isStar(a.id))).map(c => ({ value: c.id, label: `${c.asks.length ? 'Needs an answer: ' : c.live ? (isStar(c.id) ? '★ ' : '') : 'Closed: '}${nameOf(c, p)}` })),
-      ...now.past.filter(x => !open.has(x.id) && !p.hidden.includes(x.id)).sort((a, b) => Number(isStar(b.id)) - Number(isStar(a.id))).map(x => ({ value: x.id, label: `${isStar(x.id) ? '★ ' : ''}Earlier: ${p.names[x.id] ?? x.label}` })),
+      ...[...now.chats].filter(c => (!now.onlyAsks || c.asks.length > 0) && matches(nameOf(c, p))).sort((a, b) => Number(b.asks.length > 0) - Number(a.asks.length > 0) || Number(isStar(b.id)) - Number(isStar(a.id))).map(c => ({ value: c.id, label: `${c.asks.length ? 'Needs an answer: ' : c.live ? `${unread(c.id, c.rev) ? '● ' : ''}${isStar(c.id) ? '★ ' : ''}` : 'Closed: '}${nameOf(c, p)}` })),
+      ...(now.onlyAsks ? [] : now.past.filter(x => !open.has(x.id) && !p.hidden.includes(x.id) && matches(p.names[x.id] ?? x.label)).sort((a, b) => Number(isStar(b.id)) - Number(isStar(a.id))).map(x => ({ value: x.id, label: `${isStar(x.id) ? '★ ' : ''}Earlier: ${p.names[x.id] ?? x.label}` }))),
     ]
     const canWrite = chat?.live && chat.canSend
     const them = shared_.them
@@ -706,7 +711,13 @@ export function friend(on: On): void {
             {TIPS[now.tab].map((t, i) => <Text key={`tip-${i}`} dimColor>• {t}</Text>)}
           </Box>
         )}
-        {now.tab !== 'more' && options.length > 0 && <Select key="chat" label="Chat" options={options} value={now.at} onSelect={async id => { const newest = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; if (now.at && newest) await setPrefs($, { seen: { ...p.seen, [now.at]: newest } }); live.readKey = ''; live.quote = ''; await set($, { at: id, lines: null, note: '', chosen: '', find: '', files: null }); await look($) }} />}
+        {now.tab !== 'more' && (now.chats.length + now.past.length) > 6 && <Input key="chatfind" placeholder="Find a chat by name" submitLabel="find" value={now.chatFind} onSubmit={text => void set($, { chatFind: text.trim() })} />}
+        {now.tab !== 'more' && now.chats.length > 1 && <Box gap="sm" flexWrap="wrap" alignItems="center">
+          <Button key="needsme" label={now.onlyAsks ? 'Show all chats' : 'Only ones needing me'} variant={now.onlyAsks ? 'primary' : undefined} onPress={() => void set($, { onlyAsks: !now.onlyAsks })} />
+          {unreadCount > 0 && <Button key="readall" label={`Mark ${unreadCount} read`} onPress={() => void setPrefs($, { read: { ...p.read, ...Object.fromEntries(now.chats.map(c => [c.id, c.rev])) } })} />}
+        </Box>}
+        {now.tab !== 'more' && options.length > 0 && <Select key="chat" label="Chat" options={options} value={now.at} onSelect={async id => { const newest = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; if (now.at && newest) await setPrefs($, { seen: { ...p.seen, [now.at]: newest } }); live.readKey = ''; live.quote = ''; await set($, { at: id, lines: null, note: '', chosen: '', find: '', files: null, chatFind: '' }); await look($) }} />}
+        {now.tab !== 'more' && now.chatFind !== '' && options.length === 0 && <Text dimColor>No chat matches "{now.chatFind}". Clear the search to see all.</Text>}
         <Text dimColor>
           {!options.length ? "Connected. Your friend's chats show up here when they have a Code chat open in Claude."
             : !chat ? `An earlier chat on ${who}'s PC. To write in it, ask them to open it in Claude.`
@@ -767,6 +778,8 @@ export function friend(on: On): void {
               {onOff('p-quiet', 'Do not disturb', p.isQuiet, () => setPrefs($, { isQuiet: !p.isQuiet }))}
               <Text dimColor>Do not disturb silences all Windows notifications and sounds. Toasts in Claude still show.</Text>
               {now.at !== '' && <Button key="p-mute" label={p.muted.includes(now.at) ? 'Unmute this chat' : 'Mute this chat'} onPress={() => void setPrefs($, { muted: p.muted.includes(now.at) ? p.muted.filter(x => x !== now.at) : [...p.muted, now.at].slice(-200) })} />}
+              {now.at !== '' && <Button key="p-follow" label={p.following === now.at ? 'Alerting only this chat ✓' : 'Only alert me about this chat'} variant={p.following === now.at ? 'primary' : undefined} onPress={() => void setPrefs($, { following: p.following === now.at ? '' : now.at })} />}
+              {p.following !== '' && p.following !== now.at && <Text dimColor size="footnote">You're only being alerted about one chat right now. Open it and turn this off to hear about all of them.</Text>}
               <Button key="p-test" label="Send a test" onPress={() => void alert($, 'Test', 'This is what it looks like.', 'ask')} />
             </Box>
             {p.alertLog.length > 0 && <Box flexDirection="column" gap="xs">

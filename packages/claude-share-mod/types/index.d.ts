@@ -11,7 +11,7 @@ export type Item = { id: string; by: string; host: boolean; kind: string; text: 
 export type Point = { k: string; x: number; y: number } | null
 export type Here = { isAway?: boolean; status?: string; typing?: number; chat?: string; point?: Point; tz?: number; name?: string; draft?: string } | null
 export type Room = { rev: number; items: Item[]; them: Here }
-export type Prefs = { hasSound: boolean; hasAlerts: boolean; isDoneToo: boolean; hasErrors: boolean; hasCommands: boolean; hasCursors: boolean; isQuiet: boolean; isCompact: boolean; status: string; sound: string; names: Record<string, string>; stars: string[]; hidden: string[]; muted: string[]; alertLog: string[]; streak: number; lastDay: string; seenTour: boolean; reduceMotion: boolean; seen: Record<string, number> }
+export type Prefs = { hasSound: boolean; hasAlerts: boolean; isDoneToo: boolean; hasErrors: boolean; hasCommands: boolean; hasCursors: boolean; isQuiet: boolean; isCompact: boolean; status: string; sound: string; names: Record<string, string>; stars: string[]; hidden: string[]; muted: string[]; alertLog: string[]; streak: number; lastDay: string; seenTour: boolean; reduceMotion: boolean; seen: Record<string, number>; read: Record<string, number>; following: string }
 export type Files = { kind: 'changes' | 'folder' | 'file' | 'diff' | 'history' | 'find'; path: string; list: { name: string; path: string; isFolder?: boolean; note?: string }[]; text: string; png: string; note: string }
 export type Friend = {
   step: 'start' | 'theirs' | 'mine' | 'tailscale' | 'invite' | 'chat'
@@ -35,6 +35,8 @@ export type Friend = {
   openDraft: boolean
   showHelp: boolean
   openKeys: string[]
+  onlyAsks: boolean
+  chatFind: string
 }
 
 declare module 'claude-code' {

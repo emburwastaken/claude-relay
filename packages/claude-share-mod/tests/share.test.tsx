@@ -220,6 +220,19 @@ test('a long reply shows a read-time estimate', async ($, on) => {
   await ui.unmount()
 })
 
+test('with several chats, a needs-me filter and per-chat follow appear', async ($, on) => {
+  const two = [CHAT, { ...CHAT, id: 'd~other', title: 'Other', asks: [] }]
+  const state = { view: null as any, conn: null as any, friend: friend({ chats: two }) }
+  engine(on, state, [])
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'needsme' })).toBeDefined()
+  await ui.unmount()
+  state.friend = friend({ chats: two, tab: 'more' }) as any
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'p-follow' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)
