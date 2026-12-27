@@ -9,9 +9,9 @@
   ],
   "scripts": {
     "build:worker": "npm run build -w @relay/agent-worker",
-    "build:ui": "npm run build -w @relay/desktop",
+    "build:ui": "node tools/share-zip.mjs && npm run build -w @relay/desktop",
     "build": "npm run build:worker && npm run build:ui && cargo build",
-    "test": "cargo test && node --test tests/integration/host.test.mjs tests/integration/desk.test.mjs tests/integration/invite.test.mjs tests/integration/easy.test.mjs",
+    "test": "cargo test && node --test tests/integration/host.test.mjs tests/integration/desk.test.mjs tests/integration/friends.test.mjs tests/integration/invite.test.mjs tests/integration/easy.test.mjs",
     "release": "node tools/release.mjs",
     "notices": "node tools/notices.mjs",
     "test:ui": "node tests/live/ui.mjs",

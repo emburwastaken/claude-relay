@@ -9,3 +9,4 @@ apps/desktop/src-tauri/gen/
 release/
 release-github/
 apps/desktop/src/local/
+apps/desktop/public/relay-share.zip

@@ -27,7 +27,7 @@ test("friends answer permission requests only where the host allows it, first an
   await poll({ approvals: false }); assert.equal((await desk("ask", { tool: "Bash", input: { command: "ls" } })).b.off, true);
   await poll(); const wait = desk("ask", { tool: "Bash", input: { command: "ls" } }); await new Promise((r) => setTimeout(r, 200)); const chat = (await api(guest, "GET", "/api/desk")).b[0], id = chat.asks[0].id; assert.equal(chat.asks[0].input.command, "ls");
   await api(host, "POST", `/api/devices/${gid}`, { action: "approve", caps: ["chats.read"] }); assert.equal((await api(guest, "POST", "/api/desk/decide", { session: S, id, allow: true })).s, 403); await api(host, "POST", `/api/devices/${gid}`, { action: "approve" });
-  const r = await Promise.all([1, 2].map(() => api(guest, "POST", "/api/desk/decide", { session: S, id, allow: true }))); assert.deepEqual(r.map((x) => x.s).sort(), [200, 400]); assert.deepEqual((await wait).b, { id, allow: true, by: "Sky" });
+  const r = await Promise.all([1, 2].map(() => api(guest, "POST", "/api/desk/decide", { session: S, id, allow: true }))); assert.deepEqual(r.map((x) => x.s).sort(), [200, 400]); assert.deepEqual((await wait).b, { id, allow: true, by: "Sky", answers: null });
 });
 test("a request the host answered in Claude disappears for friends", async () => {
   const wait = desk("ask", { tool: "Write", input: {} }); await new Promise((r) => setTimeout(r, 150)); const id = (await api(guest, "GET", "/api/desk")).b[0].asks[0].id; await desk("ask", { id, cancel: true }); assert.equal((await wait).b.off, true); assert.equal((await api(guest, "POST", "/api/desk/decide", { session: S, id, allow: true })).s, 400);
@@ -37,6 +37,12 @@ test("a hidden chat shows friends nothing", async () => {
 });
 test("stop reaches the chat once", async () => {
   assert.equal((await api(guest, "POST", "/api/desk/stop", { session: S })).s, 400); await poll({ state: "busy" }); assert.equal((await api(guest, "POST", "/api/desk/stop", { session: S })).s, 200); assert.equal((await poll({ state: "busy" })).b.stop, "Sky"); assert.equal((await poll({ state: "busy" })).b.stop, null);
+});
+test("a friend's message reaches this Claude once, and only while the host allows it", async () => {
+  const say = (t = guest) => api(t, "POST", "/api/desk/send", { session: S, text: "try blue" }); const first = (await poll()).b; assert.equal((await say()).s, 400);
+  const on = (await poll({ sends: true, mark: first.mark })).b, wait = poll({ sends: true, mark: on.mark }), t = Date.now(); await new Promise((r) => setTimeout(r, 200)); assert.equal((await api(guest, "GET", "/api/desk")).b[0].canSend, true); assert.equal((await say()).s, 200);
+  const got = (await wait).b; assert.ok(Date.now() - t < 2000); assert.equal(got.send[0].text, "try blue"); assert.equal(got.send[0].by, "Sky"); assert.deepEqual((await poll({ sends: true, done: [got.send[0].id] })).b.send, []);
+  await api(host, "POST", `/api/devices/${gid}`, { action: "approve", caps: ["chats.read"] }); assert.equal((await say()).s, 403); await api(host, "POST", `/api/devices/${gid}`, { action: "approve" }); await say(); assert.deepEqual((await poll({ sends: false })).b.send, []); assert.equal((await say()).s, 400);
 });
 test("turning it off removes only what Relay installed", async () => {
   writeFileSync(path.join(mod, "mine.txt"), "keep"); const other = path.join(dir, "link", "skills", "other"); mkdirSync(other); await api(host, "POST", "/api/settings", { claudeApp: false });

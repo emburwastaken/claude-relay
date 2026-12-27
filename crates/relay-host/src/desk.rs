@@ -19,8 +19,8 @@ const GONE: i64 = 45_000; // a chat that hasn't checked in for this long is clos
 
 /// Where the mod finds Relay, and the folder Claude Code loads personal mods from.
 #[derive(Clone)] pub struct Link { pub file: PathBuf, pub skills: PathBuf }
-#[derive(Clone)] pub struct Ask { id: String, tool: String, input: Value, at: i64, polled: i64, done: Option<(bool, String)> }
-#[derive(Default)] pub struct Chat { title: String, state: String, approvals: bool, seen: i64, version: String, stop: Option<String>, asks: Vec<Ask> }
+#[derive(Clone)] pub struct Ask { id: String, tool: String, input: Value, at: i64, polled: i64, done: Option<(bool, String, Value)> }
+#[derive(Default)] pub struct Chat { sends: bool, out: Vec<(String, String, String)>, title: String, state: String, approvals: bool, seen: i64, version: String, stop: Option<String>, asks: Vec<Ask> }
 #[derive(Default)] pub struct Desk { pub key: String, pub chats: HashMap<String, Chat>, pub people: HashMap<String, Value>, pub update: String }
 
 /// Install or remove the mod to match the setting. Only files Relay wrote are ever removed.
@@ -67,7 +67,7 @@ fn hidden(a: &App, s: &str) -> bool { a.db.lock().unwrap().excluded(s) }
 
 /// What people in Relay see of a chat that is open in the Claude app.
 fn view(id: &str, c: &Chat) -> Value {
-    json!({ "session": id, "title": c.title, "state": if c.asks.iter().any(|x| x.done.is_none()) { "waiting" } else { &c.state }, "stopping": c.stop.is_some(),
+    json!({ "session": id, "title": c.title, "state": if c.asks.iter().any(|x| x.done.is_none()) { "waiting" } else { &c.state }, "stopping": c.stop.is_some(), "canSend": c.sends,
         "asks": c.asks.iter().filter(|x| x.done.is_none()).map(|x| json!({ "id": x.id, "tool": x.tool, "input": x.input, "at": x.at })).collect::<Vec<_>>() })
 }
 fn tell(a: &App, id: &str) {
@@ -85,15 +85,16 @@ pub fn sweep(a: &App) {
     for g in gone { tell(a, &g); }
 }
 
-#[derive(Deserialize)] pub struct Poll { session: String, #[serde(default)] title: String, #[serde(default)] state: String, #[serde(default)] approvals: bool, #[serde(default)] version: String, #[serde(default)] mark: String }
+#[derive(Deserialize)] pub struct Poll { session: String, #[serde(default)] title: String, #[serde(default)] state: String, #[serde(default)] approvals: bool, #[serde(default)] sends: bool, #[serde(default)] done: Vec<String>, #[serde(default)] version: String, #[serde(default)] mark: String }
 /// The mod's only read. Waits until something changes, so typing shows up at once without busy polling.
 pub async fn poll(State(a): State<App>, _m: Mod, Json(p): Json<Poll>) -> Res {
     sid(&p.session)?;
     let changed = {
         let mut d = a.desk.lock().unwrap();
         let c = d.chats.entry(p.session.clone()).or_default();
-        let new = c.seen == 0 || c.title != p.title || c.state != p.state;
+        let new = c.seen == 0 || c.title != p.title || c.state != p.state || c.sends != p.sends;
         (c.title, c.state, c.approvals, c.version, c.seen) = (p.title.chars().take(120).collect(), p.state.chars().take(20).collect(), p.approvals, p.version.chars().take(20).collect(), now());
+        c.sends = p.sends; c.out.retain(|x| p.sends && !p.done.contains(&x.0));
         new
     };
     if changed { tell(&a, &p.session); }
@@ -116,7 +117,7 @@ fn snapshot(a: &App, s: &str) -> Result<Value, Fail> {
     let me = host(a)?;
     let shared = !hidden(a, s);
     let (text, by, files) = draft(a, s)?;
-    let (people, spots, stop) = {
+    let (people, spots, stop, send) = {
         let d = a.desk.lock().unwrap();
         let mut seen = std::collections::BTreeMap::new();
         for p in d.people.values().filter(|p| p["device"] != json!(me.id)) { seen.insert(p["device"].as_str().unwrap_or("").to_string(),
@@ -125,7 +126,8 @@ fn snapshot(a: &App, s: &str) -> Result<Value, Fail> {
             let q = &p["state"]["spot"];
             Some(json!({ "id": p["device"], "name": p["name"], "color": p["color"], "message": q["a"].as_str()?.strip_prefix('m')?, "x": q["x"].as_f64()?.clamp(0.0, 1.0), "y": q["y"].as_f64()?.clamp(0.0, 1.0) }))
         }).collect();
-        (seen.into_values().collect::<Vec<_>>(), if shared { spots } else { vec![] }, d.chats.get(s).and_then(|c| c.stop.clone()))
+        (seen.into_values().collect::<Vec<_>>(), if shared { spots } else { vec![] }, d.chats.get(s).and_then(|c| c.stop.clone()),
+            d.chats.get(s).filter(|c| shared && c.sends).map(|c| c.out.iter().map(|x| json!({ "id": x.0, "by": x.1, "text": x.2 })).collect::<Vec<_>>()).unwrap_or_default())
     };
     let db = a.db.lock().unwrap();
     let mut q = db.c.prepare_cached("SELECT seq,data,ts FROM events WHERE kind='discussion' ORDER BY seq DESC LIMIT 30")?;
@@ -133,7 +135,7 @@ fn snapshot(a: &App, s: &str) -> Result<Value, Fail> {
         .map(|(seq, d, ts)| { let d: Value = serde_json::from_str(&d).unwrap_or_default(); json!({ "seq": seq, "by": d["by"], "color": d["color"], "text": d["file"]["name"].as_str().map(|n| format!("sent {n}")).unwrap_or_else(|| d["text"].as_str().unwrap_or("").into()), "mine": d["device"] == json!(me.id), "ts": ts }) }).collect();
     talk.reverse();
     let waiting = db.devices()?.iter().filter(|d| d.status == "pending").count();
-    Ok(json!({ "me": me.name, "people": people, "spots": spots, "draft": { "text": text, "by": by, "files": files }, "talk": talk, "shared": shared, "waiting": waiting, "stop": stop, "update": a.desk.lock().unwrap().update }))
+    Ok(json!({ "me": me.name, "people": people, "spots": spots, "draft": { "text": text, "by": by, "files": files }, "talk": talk, "shared": shared, "waiting": waiting, "stop": stop, "send": send, "update": a.desk.lock().unwrap().update }))
 }
 fn draft(a: &App, s: &str) -> Result<(String, Vec<String>, usize), Fail> {
     // Looking at a draft must not create one.
@@ -195,7 +197,7 @@ pub async fn act(State(a): State<App>, _m: Mod, Json(p): Json<Do>) -> Res {
                 if p.on { db.c.execute("DELETE FROM excluded WHERE session=?1", [&p.session])?; } else { db.c.execute("INSERT OR IGNORE INTO excluded VALUES(?1)", [&p.session])?; }
                 db.audit(&me.id, if p.on { "chat.share" } else { "chat.exclude" }, &p.session, "claude app");
             }
-            if !p.on && let Some(c) = a.desk.lock().unwrap().chats.get_mut(&p.session) { c.asks.clear(); }
+            if !p.on && let Some(c) = a.desk.lock().unwrap().chats.get_mut(&p.session) { c.asks.clear(); c.out.clear(); }
             let _ = a.bus.send(crate::Bus::Policy);
             Ok(Json(json!({ "ok": true })))
         }
@@ -231,7 +233,7 @@ pub async fn ask(State(a): State<App>, _m: Mod, Json(p): Json<AskReq>) -> Res {
             let Some(c) = d.chats.get_mut(&p.session) else { return Ok(off) };
             let Some(i) = c.asks.iter().position(|x| x.id == id) else { return Ok(off) };
             c.asks[i].polled = now(); c.seen = now();
-            if let Some((allow, by)) = c.asks[i].done.clone() { c.asks.remove(i); return Ok(Json(json!({ "id": id, "allow": allow, "by": by }))); }
+            if let Some((allow, by, answers)) = c.asks[i].done.clone() { c.asks.remove(i); return Ok(Json(json!({ "id": id, "allow": allow, "by": by, "answers": answers }))); }
         }
         if tokio::time::Instant::now() >= end { return Ok(Json(json!({ "id": id }))); }
         let _ = tokio::time::timeout_at(end, bus.recv()).await;
@@ -256,14 +258,14 @@ pub async fn list(State(a): State<App>, d: Auth) -> Res {
     let all: Vec<(String, Value)> = a.desk.lock().unwrap().chats.iter().map(|(k, c)| (k.clone(), view(k, c))).collect();
     Ok(Json(json!(all.into_iter().filter(|(k, _)| d.0.is_host() || !hidden(&a, k)).map(|(_, v)| v).collect::<Vec<_>>())))
 }
-#[derive(Deserialize)] pub struct Decide { session: String, id: String, allow: bool }
+#[derive(Deserialize)] pub struct Decide { session: String, id: String, allow: bool, #[serde(default)] answers: Value }
 pub async fn decide(State(a): State<App>, d: Auth, Json(p): Json<Decide>) -> Res {
     d.need("agent.approve")?; chat_access(&a, &d, &p.session)?;
     let tool = {
         let mut g = a.desk.lock().unwrap();
         let x = g.chats.get_mut(&p.session).filter(|c| c.approvals).and_then(|c| c.asks.iter_mut().find(|x| x.id == p.id && x.done.is_none()))
             .ok_or("That request was already resolved.".to_string())?;
-        x.done = Some((p.allow, d.0.name.clone())); // first answer wins
+        x.done = Some((p.allow, d.0.name.clone(), p.answers)); // first answer wins
         x.tool.clone()
     };
     a.db.lock().unwrap().audit(&d.0.id, if p.allow { "app.allow" } else { "app.deny" }, &tool, "ok");
@@ -275,6 +277,22 @@ pub async fn stop(State(a): State<App>, d: Auth, Json(p): Json<Stop>) -> Res {
     d.need("agent.stop")?; chat_access(&a, &d, &p.session)?;
     a.desk.lock().unwrap().chats.get_mut(&p.session).filter(|c| c.state != "idle").ok_or("Claude isn't working in that chat.".to_string())?.stop = Some(d.0.name.clone());
     a.db.lock().unwrap().audit(&d.0.id, "app.stop", &p.session, "ok");
+    tell(&a, &p.session);
+    Ok(Json(json!({ "ok": true })))
+}
+#[derive(Deserialize)] pub struct Send { session: String, text: String }
+/// A friend's message for a chat where the host switched this on. The mod sends it, marked as the friend's.
+pub async fn send(State(a): State<App>, d: Auth, Json(p): Json<Send>) -> Res {
+    d.need("collab")?; d.need("chats.read")?; chat_access(&a, &d, &p.session)?;
+    let t = p.text.trim();
+    if t.is_empty() || t.len() > 100_000 { return Err("That message is empty or too long.".to_string().into()); }
+    {
+        let mut g = a.desk.lock().unwrap();
+        let c = g.chats.get_mut(&p.session).filter(|c| c.sends && now() - c.seen < GONE).ok_or("The host hasn't turned on messages for this chat.".to_string())?;
+        if c.out.len() >= 20 { return Err("Wait for your earlier messages to arrive first.".to_string().into()); }
+        c.out.push((secret()[..24].to_string(), d.0.name.clone(), t.to_string()));
+    }
+    a.db.lock().unwrap().audit(&d.0.id, "app.send", &p.session, "ok");
     tell(&a, &p.session);
     Ok(Json(json!({ "ok": true })))
 }

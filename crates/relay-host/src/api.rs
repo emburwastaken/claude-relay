@@ -1,5 +1,5 @@
 //! HTTP surface. Every handler authenticates the device and checks a capability on the host.
-use crate::{desk, store, work, App, Bus, GUEST_CAPS, PROTOCOL, Ticket, db::{Artifact, Device, Run, now}, files, secret, ws};
+use crate::{desk, friends, store, work, App, Bus, GUEST_CAPS, PROTOCOL, Ticket, db::{Artifact, Device, Run, now}, files, secret, ws};
 use axum::{Json, Router, body::Body, extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, State, WebSocketUpgrade},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts}, response::{IntoResponse, Response}, routing::{get, post}};
 use rusqlite::params;
@@ -26,7 +26,8 @@ impl FromRequestParts<App> for Auth {
     type Rejection = Fail;
     async fn from_request_parts(p: &mut Parts, app: &App) -> Result<Self, Fail> {
         p.headers.get(header::AUTHORIZATION).and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer "))
-            .and_then(|t| device(app, t)).map(Auth).ok_or(Fail(StatusCode::UNAUTHORIZED, "This device isn't paired with the host.".into()))
+            .and_then(|t| device(app, t))
+            .filter(|d| d.is_host() || !d.caps.iter().any(|c| c == friends::SHOW) || friends::ROUTES.contains(&p.uri.path())).map(Auth).ok_or(Fail(StatusCode::UNAUTHORIZED, "This device isn't paired with the host.".into()))
     }
 }
 impl Auth { pub fn need(&self, cap: &str) -> Result<&Device, Fail> { if self.0.can(cap) { Ok(&self.0) } else { Err(denied()) } } }
@@ -55,8 +56,10 @@ pub fn router(app: App, ui: &std::path::Path) -> Router {
         .route("/api/joined", get(store::joined).post(store::set_joined)).route("/api/settings", get(store::get_settings).post(store::set_settings))
         .route("/api/audit", get(store::audit)).route("/api/storage", get(store::storage)).route("/api/search/rebuild", post(store::rebuild_index))
         .route("/api/artifacts/{id}/remove", post(store::remove_artifact)).route("/api/backups", get(store::backups).post(store::backup_now))
-        .route("/api/desk", get(desk::list)).route("/api/desk/setup", get(desk::setup)).route("/api/desk/decide", post(desk::decide)).route("/api/desk/stop", post(desk::stop))
+        .route("/api/desk", get(desk::list)).route("/api/desk/setup", get(desk::setup)).route("/api/desk/decide", post(desk::decide)).route("/api/desk/stop", post(desk::stop)).route("/api/desk/send", post(desk::send))
         .route("/api/desk/poll", post(desk::poll)).route("/api/desk/do", post(desk::act)).route("/api/desk/ask", post(desk::ask))
+        .route("/api/friends", get(friends::list)).route("/api/friends/push", post(friends::push)).route("/api/friends/pull", post(friends::pull)).route("/api/friends/hide", post(friends::hide))
+        .route("/api/friends/ask", post(friends::ask)).route("/api/friends/chat/{id}", get(friends::read).post(friends::send)).route("/api/friends/chat/{id}/decide", post(friends::decide)).route("/api/friends/chat/{id}/stop", post(friends::stop)).route("/api/friends/give", post(friends::give)).route("/api/friends/past/{device}", get(friends::past))
         .route("/api/restore", post(store::restore)).route("/api/shell", post(store::shell))
         .route("/ws", get(|u: WebSocketUpgrade, ConnectInfo(from): ConnectInfo<SocketAddr>, State(a): State<App>| async move { u.max_message_size(4 * 1024 * 1024).on_upgrade(move |s| ws::run(a, s, !from.ip().is_loopback())) }))
         .fallback_service(ServeDir::new(ui).fallback(ServeFile::new(ui.join("index.html"))))
@@ -97,7 +100,7 @@ async fn invite(State(a): State<App>, d: Auth) -> Res {
     db.audit(&d.0.id, "invite.create", "", "ok");
     Ok(Json(json!({ "code": code, "expires": expires })))
 }
-#[derive(Deserialize)] struct PairReq { code: String, name: String, color: String }
+#[derive(Deserialize)] struct PairReq { code: String, name: String, color: String, #[serde(default)] shows: bool }
 async fn pair(State(a): State<App>, Json(p): Json<PairReq>) -> Res {
     {
         let mut t = a.pair_tries.lock().unwrap();
@@ -111,7 +114,7 @@ async fn pair(State(a): State<App>, Json(p): Json<PairReq>) -> Res {
     let token = secret();
     let n = u32::from_str_radix(&secret()[..8], 16).unwrap_or(0) % 1_000_000;
     let dev = Device { id: uuid::Uuid::new_v4().to_string(), name, color, role: "guest".into(), status: "pending".into(),
-        caps: vec![], verify: format!("{n:06}"), created: now() };
+        caps: if p.shows { vec![friends::SHOW.into()] } else { vec![] }, verify: format!("{n:06}"), created: now() };
     {
         let db = a.db.lock().unwrap();
         let used = db.c.execute("UPDATE invites SET used=1 WHERE hash=?1 AND used=0 AND expires>?2",
@@ -132,6 +135,8 @@ async fn set_device(State(a): State<App>, d: Auth, Path(id): Path<String>, Json(
     let n = {
         let db = a.db.lock().unwrap();
         let cur = db.device(&id).ok_or_else(|| missing("That device doesn't exist."))?;
+        // Someone who came to show their chats never gets access to this PC, whatever was ticked.
+        let caps = if cur.caps.iter().any(|c| c == friends::SHOW) { vec![friends::SHOW.to_string()] } else { caps };
         let n = match b.action.as_str() {
             "approve" if cur.status != "revoked" => db.set_device(&id, "active", &caps)?,
             "approve" => return Err("A revoked device needs a new invitation.".to_string().into()),
@@ -141,7 +146,7 @@ async fn set_device(State(a): State<App>, d: Auth, Path(id): Path<String>, Json(
         db.audit(&d.0.id, &format!("device.{}", b.action), &id, "ok");
         n
     };
-    if b.action == "revoke" { a.tickets.lock().unwrap().retain(|_, t| t.device != id); }
+    if b.action == "revoke" { a.tickets.lock().unwrap().retain(|_, t| t.device != id); a.friends.lock().unwrap().retain(|k, _| k.0 != id); }
     let _ = a.bus.send(Bus::Policy);
     Ok(Json(json!({ "changed": n })))
 }

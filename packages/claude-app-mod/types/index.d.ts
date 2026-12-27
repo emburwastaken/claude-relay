@@ -18,6 +18,6 @@ export type Relay = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'relay-link': { relay: Shaped<Relay | null>; approvals: boolean; asking: string; note: string; lost: boolean; closed: Closed | null; pointing: StateFamily<Mark[]> }
+    'relay-link': { relay: Shaped<Relay | null>; approvals: boolean; sending: boolean; asking: string; note: string; lost: boolean; closed: Closed | null; pointing: StateFamily<Mark[]> }
   }
 }

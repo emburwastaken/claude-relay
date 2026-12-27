@@ -211,14 +211,14 @@ test("T14/T23 backups hold no credentials and restoring can't bring access back"
   assert.equal((await api(p.token, "GET", "/api/sessions")).s, 403); assert.equal((await api(guest, "GET", "/api/sessions")).s, 200); const s = sock(host); await s.until((m) => m.t === "ready"); assert.ok(!s.msgs.some((m) => m.data?.text === "after backup")); assert.ok(s.msgs.some((m) => m.data?.text === "once")); s.w.close();
   assert.ok((await api(guest, "GET", "/api/sessions")).b.sessions.every((x) => x.sessionId !== S2));
 });
-test("T20 slow, lossy link: edits and commands still arrive once", async () => {
+test("T20 slow, lossy link: edits and commands still arrive once", async (t) => {
   // A local proxy adds 60 to 180 ms each way and cuts every connection twice.
   const u = new URL(base), socks = new Set(); let cuts = 0;
   const px = net.createServer((c) => { const o = net.connect(u.port, u.hostname); socks.add(c); const pipe = (x, y) => { let at = 0; x.on("data", (d) => { at = Math.max(at, Date.now() + 60 + Math.random() * 120); setTimeout(() => y.writable && y.write(d), at - Date.now()); }); x.on("close", () => setTimeout(() => y.destroy(), 200)); x.on("error", () => {}); }; pipe(c, o); pipe(o, c); });
-  await new Promise((r) => px.listen(0, "127.0.0.1", r)); const via = "http://127.0.0.1:" + px.address().port, seen = []; let since = 0, stop = false;
-  const live = () => { const w = new WebSocket(via.replace("http", "ws") + "/ws"); w.on("open", () => w.send(JSON.stringify({ t: "hello", token: guest, since }))); w.on("error", () => {}); w.on("message", (x) => { const m = JSON.parse(x); if (m.t === "event") { since = m.seq; seen.push(m); } }); w.on("close", () => !stop && setTimeout(live, 100)); return w; }; live();
+  await new Promise((r) => px.listen(0, "127.0.0.1", r)); const via = "http://127.0.0.1:" + px.address().port, seen = []; let since = 0, stop = false; t.after(() => { stop = true; for (const c of socks) c.destroy(); px.close(); });
+  const live = () => { const w = new WebSocket(via.replace("http", "ws") + "/ws"); w.on("open", () => w.send(JSON.stringify({ t: "hello", token: guest, since }))); w.on("error", () => {}); w.on("message", (x) => { const m = JSON.parse(x); if (m.t === "event" && m.seq > since) { since = m.seq; seen.push(m); } }); w.on("close", () => !stop && setTimeout(live, 100)); return w; }; live();
   for (let i = 0; i < 20; i++) { await cmd(host, "say", { text: "n" + i }); await nap(60); if (i === 6 || i === 13) { cuts++; for (const c of socks) c.destroy(); socks.clear(); } } await nap(1500);
-  const got = seen.filter((m) => /^n\d+$/.test(m.data?.text ?? "")).map((m) => m.data.text); assert.equal(cuts, 2); assert.deepEqual(got, Array.from({ length: 20 }, (_, i) => "n" + i)); stop = true; for (const c of socks) c.destroy(); px.close();
+  const got = seen.filter((m) => /^n\d+$/.test(m.data?.text ?? "")).map((m) => m.data.text); assert.equal(cuts, 2); assert.deepEqual(got, Array.from({ length: 20 }, (_, i) => "n" + i));
 });
 test("T13 worker crash marks sessions interrupted and later work still runs", async () => {
   const s = sock(host); await s.until((m) => m.t === "ready"); const r = await cmd(host, "start", { root, text: "crash" });

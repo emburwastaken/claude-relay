@@ -22,7 +22,7 @@ pub async fn run(app: App, sock: WebSocket, remote: bool) {
         Ok(Some(Ok(Message::Text(t)))) => serde_json::from_str::<Value>(&t).unwrap_or_default(),
         _ => return,
     };
-    let Some(dev) = hello["token"].as_str().and_then(|t| api::device(&app, t)).filter(Device::active) else {
+    let Some(dev) = hello["token"].as_str().and_then(|t| api::device(&app, t)).filter(|d| d.active() && (d.is_host() || !d.caps.iter().any(|c| c == crate::friends::SHOW))) else {
         send!(json!({ "t": "denied" })); return;
     };
     let conn = uuid::Uuid::new_v4().to_string();

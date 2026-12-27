@@ -1,6 +1,7 @@
 # Handoff
 
-- **Repository**: branch `main`, private at `emburwastaken/claude-relay`.
+- **Repository**: branch `main` at `emburwastaken/claude-relay`. On 2026-12-27 the user asked for it to be public, for the add-on. Only they can switch that on, in its settings.
+- **Main product now**: the add-on in `packages/claude-share-mod`, used by both friends inside Claude with `/friend`. No Relay app needed. `node tools/share-zip.mjs` rebuilds `addon/relay-share.zip`; commit it to publish.
 - **Installer**: `release/ClaudeRelay-1.0.0-setup.exe` (installs for one user, no admin rights) and an `.msi`. The `.msi` failed on the friend's PC for an unknown reason. Both unsigned and ignored by Git.
 - **Personal part**: `apps/desktop/src/local/` stays on the user's PC. Git ignores it and GitHub builds leave it out. Both build commands need `TAURI_SIGNING_PRIVATE_KEY` set to the update key.
 - **App data**: `%LOCALAPPDATA%\local.clauderelay.desktop`. Test data is in `.relay-data/` (ignored), including four test chats moved out of `~/.claude/projects`.
@@ -20,10 +21,12 @@
 
 ## Decisions to keep
 
-- No API keys. Only the host submits to Claude. The mod fills the message box and never presses Send.
+- No API keys. A friend's messages go to Claude only after that Claude's owner turned it on, and they are marked as the friend's.
 - Never patch Claude. The mod uses Claude Code's own mod system.
 - Friends can answer the Claude app's permission requests only in chats where the host turns it on.
 - Tests use the default browser, never Edge. New pieces should be open source where possible.
+
+- The friend can host with only an add-on in their Claude (`packages/claude-share-mod`, code in `friends.rs` and `Friend.tsx`). Full control is one click by the friend, never a silent default. `tests/live/share-proof.mjs` checks it with a real engine.
 
 ## Known loose ends
 

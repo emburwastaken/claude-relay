@@ -12,7 +12,7 @@ Updated 2026-12-26, version 1.0.0. Labels: **Local** (tested on one PC), **Unver
 | 4 | One writer per chat | Local | Relay's Send continues a labelled copy. A draft used in the Claude app stays in the original chat |
 | 5 | No API keys, host sign-in only | Local | User decision, see compatibility.md |
 | 7 | Pairing, revocation, replay prevention, encrypted credentials | Local | T01, T02. Windows DPAPI |
-| 8 | Guest sends prompts to Claude alone | Blocked | Provider terms. The guest writes in the shared draft and the host sends |
+| 8 | Guest sends prompts to Claude alone | By choice | The owner of the Claude turns it on, for each chat or friend. Off otherwise, and the guest uses the shared draft. Anthropic's terms say an account isn't to be made available to others, so this is the owner's decision |
 | 8 | Roles, custom permissions, approve, stop, files, Git, builds | Local | T02, T06, T12, T15 |
 | 10 | Chat list, message search, rename, pin, archive, tabs, split, quick open | Local | Host and interface tests |
 | 11 | Receipts, one decision per request, discussion | Local | T05, T06 |
@@ -34,5 +34,9 @@ Updated 2026-12-26, version 1.0.0. Labels: **Local** (tested on one PC), **Unver
 | Setup | Join from a plain browser, nothing installed but Tailscale | Local | `ui.mjs` runs the friend's side in a browser with the limits of a plain address. Not yet tried from another PC |
 | Setup | Invite as a page a friend can open before Tailscale, with the installer link and steps | Local | `invite.test.mjs`; opened in a browser. Not yet used by a friend |
 | Setup | Stop sharing, join a friend, come back | Local | One "Share or join" button. Real Tailscale cut-off in `lib.rs`; switching between two hosts in `ui.mjs` |
+| Friend | The add-on alone, on both sides, inside Claude (`/friend`) | Local | `share-proof.mjs`: two real Claude chats on one PC over its Tailscale address. Not yet tried from a second PC, and its panel has not been clicked in the Claude desktop app |
+| Friend | Friend's Claude tab: chats, sending, approving, questions, model, effort, Stop, new chat | Local | `friends.test.mjs`, `friend-ui.mjs`, and `share-proof.mjs` with a real Claude engine on one PC. Not yet tried from a second PC or inside the Claude desktop app |
+| Friend | Friend's earlier chats | Partial | Listed and readable. Writing in one needs it open in Claude on the friend's PC |
+| Friend | Friends send into this PC's Claude ("Let friends send") | Local | `desk.test.mjs` for delivery and permissions. The switch is tested in the mod. Not yet tried with a real engine |
 
-Last run: mod 8, host 32, Rust 6, the full two-person interface test and the packaged-app test, all passing.
+Last run: mods 9 and 6, integration 44, Rust 6, the two-person interface test (46) and the friend's Claude test (14), all passing. The packaged-app test was not repeated for this build.

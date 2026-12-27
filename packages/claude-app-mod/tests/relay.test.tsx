@@ -65,15 +65,15 @@ test('the draft goes in the message box and is not submitted', async ($, on) => 
   await ui.unmount()
 })
 
-test('a friend answers only when the host turned that on, and never a question', async ($, on) => {
+test('a friend answers only when the host turned that on, questions included', async ($, on) => {
   const calls: any[] = [], state: Record<string, unknown> = { relay: SEEN, approvals: false, note: '', asking: '' }
   engine(on, state, calls, () => ({ id: 'a', allow: true, by: 'Sky' }))
   on('classic.PermissionRequest', () => ({}))
   const ask = (tool_name: string) => $.classic.PermissionRequest({ tool_name, tool_input: { command: 'ls' } })
   expect((await ask('Bash')).decision).toBeUndefined()
   state.approvals = true
-  expect((await ask('AskUserQuestion')).decision).toBeUndefined()
   expect(calls.length).toBe(0)
+  expect((await ask('AskUserQuestion')).decision).toEqual({ behavior: 'allow' })
   expect((await ask('Bash')).decision).toEqual({ behavior: 'allow' })
 })
 
@@ -135,4 +135,17 @@ test('a lost connection says so, and can be hidden', async ($, on) => {
   await ui.press({ key: 'hide' })
   expect(state.lost).toBe(false)
   await ui.unmount()
+})
+
+test("a friend's message goes to Claude only when the host turned that on, marked as theirs", async ($, on) => {
+  const sent: any[] = [], state: Record<string, unknown> = { relay: SEEN, approvals: false, sending: false, note: '', asking: '' }
+  const calls: any[] = []
+  engine(on, state, calls, path => (path === '/api/desk/poll' ? { ...SEEN, spots: [], send: [{ id: 'm1', by: 'Sky', text: 'try blue' }] } : { ok: true }))
+  on('prompt.submit', (_: unknown, e: any) => { sent.push(e.text); return { text: e.text } })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Only you can send messages/ })).toBeDefined()
+  await ui.press({ key: 'sending' })
+  expect(state.sending).toBe(true)
+  await ui.unmount()
+  expect(sent.length).toBe(0)
 })

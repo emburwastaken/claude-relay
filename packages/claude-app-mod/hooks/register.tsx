@@ -3,19 +3,19 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Closed, Mark, Relay, Spot } from '../types'
 
-// Talks only to Claude Relay on this PC. Friends' words are shown as plain text and never sent to Claude
-// by this mod: the person here moves a draft into the message box and presses Send.
+// Talks only to Claude Relay on this PC. Friends' words are shown as plain text. They go to Claude only when the person
+// here uses a draft, or switches on friends' messages for a chat, and then they are marked as the friend's.
 const PANE = 'relay-link'
 const relay = atom({ plugin: 'relay-link', key: 'relay' } as const, null, { shape: 'relay-1' })
 const approvals = atom({ plugin: 'relay-link', key: 'approvals' } as const, false)
+// Off until the person here turns it on for this chat.
+const sending = atom({ plugin: 'relay-link', key: 'sending' } as const, false)
 const asking = atom({ plugin: 'relay-link', key: 'asking' } as const, '')
 const note = atom({ plugin: 'relay-link', key: 'note' } as const, '')
 // This chat was connected and Relay went away.
 const lost = atom({ plugin: 'relay-link', key: 'lost' } as const, false)
 const closed = atom({ plugin: 'relay-link', key: 'closed' } as const, null as Closed | null)
 const pointing = atom({ plugin: 'relay-link', key: 'pointing' } as const, [] as Mark[])
-// Questions and plans are the host's to answer.
-const HOST_ONLY = new Set(['AskUserQuestion', 'ExitPlanMode'])
 
 // Relay compares this with the copy it installed, to know whether Claude has loaded the current one.
 const VERSION = '1.0.0'
@@ -105,7 +105,7 @@ const isClosed = (c: Closed | null, d: Relay['draft']): boolean =>
   c !== null && d.files === c.files && d.text.startsWith(c.text) && !d.text.slice(c.text.length).includes('\n')
 
 // This copy's own bookkeeping. Starting over after a reload is fine.
-const live = { status: 'idle' as string, turn: '', isPolling: false, isTaking: false, retryAt: 0, mark: '', rows: new Map<string, string>(), texts: new Map<string, string>(), marked: new Set<string>(), to: null as Link | null }
+const live = { mode: '', done: [] as string[], had: new Set<string>(), status: 'idle' as string, turn: '', isPolling: false, isTaking: false, retryAt: 0, mark: '', rows: new Map<string, string>(), texts: new Map<string, string>(), marked: new Set<string>(), to: null as Link | null }
 
 // Which drawn row a stored message is: the same id, or the same words.
 async function point($: $, spots: Spot[]): Promise<void> {
@@ -137,12 +137,23 @@ async function poll($: $): Promise<void> {
     const to = (live.to ??= await link($))
     const had = await read($, relay)
     if (!to) throw new Error("Relay isn't set up")
-    const { spots, mark, ...got } = await post<Relay & { spots: Spot[]; mark: string }>($, to, '/api/desk/poll', {
+    const maySend = (await read($, sending)) && live.mode !== 'bypassPermissions'
+    const { spots, mark, send = [], ...got } = await post<Relay & { spots: Spot[]; mark: string; send?: { id: string; by: string; text: string }[] }>($, to, '/api/desk/poll', {
       state: live.status,
       version: VERSION,
       approvals: await read($, approvals),
+      sends: maySend,
+      done: live.done,
       mark: had ? live.mark : '',
     })
+    live.done = send.map(m => m.id)
+    for (const m of send) {
+      if (live.had.has(m.id) || !(await read($, sending))) continue
+      live.had.add(m.id)
+      $.ui.toast(`${m.by} sent a message`)
+      const failed = () => $.ui.toast(`A message from ${m.by} wasn't sent to Claude.`)
+      void $.prompt.submit({ text: `${m.by} says, through Relay: ${m.text}`, ...(live.status === 'idle' ? {} : { wait: false }) }).then(r => { if (r.drop !== undefined) failed() }, failed)
+    }
     if (got.stop && live.turn) {
       $.ui.toast(`${got.stop} stopped Claude from Relay`)
       await $.turn.abort({ turnId: live.turn })
@@ -214,24 +225,31 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // Where Claude runs everything without asking, a friend's message could run anything. So it doesn't go in.
+  on('classic.UserPromptSubmit', async ($, e, next) => {
+    live.mode = e.permission_mode ?? ''
+    if (live.mode === 'bypassPermissions' && / says, through Relay: /.test(e.prompt) && e.source !== 'user') return { block: "Friends can't send messages while Claude skips permission requests." }
+    return next(e)
+  })
+
   // A friend's answer is one more way to answer the same dialog. With no answer, a lost
   // connection or an error, this hook decides nothing and the dialog stays the host's.
   on('classic.PermissionRequest', async ($, e, next) => {
-    if (HOST_ONLY.has(e.tool_name) || !(await read($, approvals)) || !(await read($, relay))) return next(e)
+    if (!(await read($, approvals)) || !(await read($, relay))) return next(e)
     const to = await link($)
     if (!to) return next(e)
     let id = ''
     try {
       await update($, asking, () => e.tool_name)
       while (!next.signal.aborted) {
-        const got = await post<{ id?: string; off?: true; allow?: boolean; by?: string }>(
+        const got = await post<{ id?: string; off?: true; allow?: boolean; by?: string; answers?: Record<string, string> | null }>(
           $, to, '/api/desk/ask', id ? { id } : { tool: e.tool_name, input: e.tool_input })
         if (got.off || !got.id) break
         id = got.id
         if (got.allow === undefined) continue
         id = ''
         $.ui.toast(`${got.by} ${got.allow ? 'allowed' : 'denied'} ${e.tool_name}`)
-        return { decision: got.allow ? { behavior: 'allow' } : { behavior: 'deny', message: `${got.by} denied this from Claude Relay.` } }
+        return { decision: got.allow ? { behavior: 'allow', ...(got.answers ? { updatedInput: { ...(e.tool_input as object), answers: got.answers } } : {}) } : { behavior: 'deny', message: `${got.by} denied this from Claude Relay.` } }
       }
     } catch {
       // fall through to the dialog
@@ -336,6 +354,7 @@ export const register: Register = on => {
     const { Box, Button, Input, Text } = $.ui.resolve(e)
     const now = await read($, relay)
     const mayAnswer = await read($, approvals)
+    const maySend = await read($, sending)
     const said = await read($, note)
     if (!now) {
       return (
@@ -401,6 +420,13 @@ export const register: Register = on => {
             </Text>
             <Button key="approvals" label={mayAnswer ? 'Only me' : 'Let friends answer'} onPress={() => void update($, approvals, is => !is)} />
           </Box>
+          <Box justifyContent="space-between" alignItems="center" gap="md">
+            <Text dimColor>
+              {maySend ? 'Friends can send messages to Claude here.' : 'Only you can send messages to Claude here.'}
+            </Text>
+            <Button key="sending" label={maySend ? 'Only me' : 'Let friends send'} onPress={() => void update($, sending, is => !is)} />
+          </Box>
+          {maySend && mayAnswer && <Text dimColor size="footnote">Friends can now run commands on this PC through Claude while you're away.</Text>}
         </Box>
       </Box>
     )
