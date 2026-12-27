@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Here, Point, Room, Rules, View } from '../types'
 import { hide, hideAll, lookUp, status } from './answers'
-import { ROOM, RULES, VERSION } from './common'
+import { BUILD, ROOM, RULES } from './common'
 import { call } from './net'
 
 // Two halves of one add-on. friend.tsx is for using a friend's Claude. This file shows this person's own Claude Code
@@ -125,7 +125,7 @@ async function getInfo($: $): Promise<Record<string, unknown>> {
     const [use, model, git] = await Promise.all([$.session.usage().catch(() => null), $.session.model().catch(() => ''), status($).catch(() => ({ branch: '', changed: 0 }))])
     live.info = { model, context: Math.round(use?.context.percent ?? 0), limits: (use?.rateLimits ?? []).map(l => ({ kind: l.kind, used: Math.round(l.percentUsed) })), ...git }
   }
-  return { ...live.info, folder: live.folder.split(/[\\/]/).pop(), since: live.since, isLight: (await getRules($)).isLight, version: VERSION }
+  return { ...live.info, folder: live.folder.split(/[\\/]/).pop(), since: live.since, isLight: (await getRules($)).isLight, version: BUILD }
 }
 
 /** Keeps the PC from falling asleep while its owner is away. One open chat does it for all of them. */

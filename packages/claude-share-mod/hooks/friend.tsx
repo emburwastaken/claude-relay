@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import type { Ask, Files, Friend, Item, Line, Open, Point, Prefs, Room, Rules } from '../types'
-import { FACES, LISTS, NEWS, PREFS, QUICK, ROOM, RULES, SOUNDS, VERSION, ago, isSecretFile, mark, risk, rps, timeOf } from './common'
+import { BUILD, FACES, LISTS, NEWS, PREFS, QUICK, ROOM, RULES, SOUNDS, VERSION, ago, isSecretFile, mark, risk, rps, timeOf } from './common'
 import { call } from './net'
 import { begin, change, getRules, leave, live as mine, roomDo, setRules } from './share'
 
@@ -307,14 +307,14 @@ async function check($: $): Promise<void> {
     ...(isWarp ? [{ isFine: false, text: 'Cloudflare WARP is on. It can block Tailscale. Turn it off, then restart Tailscale.' }] : []),
     { isFine: isUp, text: isUp ? "This add-on's program is running." : "This add-on's program is not running. This can happen if antivirus blocked it. Click Connect again — the add-on will try to fix it automatically." },
     { isFine: !!there, text: there ? `${there.friend}'s PC is answering.` : "Your friend's PC is not answering. It has to be on, with Claude open and a Code chat open." },
-    ...(there?.info?.version && there.info.version !== VERSION ? [{ isFine: false, text: `You have version ${VERSION} and your friend has ${there.info.version}. Both of you should update.` }] : []),
+    ...(there?.info?.version && there.info.version !== BUILD ? [{ isFine: false, text: 'You and your friend are on different versions. Both of you should update to the latest.' }] : []),
   ] })
 }
 async function lookForUpdate($: $): Promise<void> {
   const got = await $.http.fetch('https://raw.githubusercontent.com/emburwastaken/claude-relay/main/packages/claude-share-mod/.claude-plugin/plugin.json', { timeoutMs: 8000 }).catch(() => null)
   const v = got?.status === 200 ? /"version":\s*"(\d+\.\d+\.\d+)"/.exec(got.text)?.[1] : undefined
   const big = (s: string): number => s.split('.').reduce((n, x) => n * 1000 + Number(x), 0)
-  if (v && big(v) > big(VERSION)) await set($, { update: v })
+  if (v && big(v) > big(BUILD)) await set($, { update: v })
 }
 /** Runs the installer in the background to update the add-on, then asks the person to restart Claude. */
 async function runUpdate($: $): Promise<void> {
@@ -588,7 +588,7 @@ export function friend(on: On): void {
 
     const updateBanner = now.update !== '' ? (
       <Box gap="sm" alignItems="center" justifyContent="space-between" flexWrap="wrap" padding="sm" borderStyle="round" borderColor="info">
-        <Text color="info">Update ready: version {now.update}.</Text>
+        <Text color="info">A new version of Claude Relay is ready.</Text>
         <Box gap="sm" flexWrap="wrap">
           <Button key="update-now" label="Update now" variant="primary" onPress={() => void runUpdate($)} />
           <Button key="update-copy" label="Copy the command" onPress={async e2 => { await $.ui.copy({ text: INSTALL, surface: e2.surface }); $.ui.toast('Copied. Paste it into PowerShell, then fully restart Claude.') }} />
@@ -886,7 +886,7 @@ export function friend(on: On): void {
                 <Button key="helppage" label="Open the help page" onPress={() => void web($, HELP)} />
                 <Button key="tailscale" label="Open Tailscale" onPress={() => void web($, TAILSCALE)} />
                 <Button key="again" label="Connect again" onPress={() => void connect($)} />
-                <Button key="report" label="Copy a problem report" onPress={async e2 => { await check($); const s = await read($, state); await $.ui.copy({ text: [`Friend add-on ${VERSION}`, ...(s.checks ?? []).map(c => `${c.isFine ? 'OK' : 'PROBLEM'}: ${c.text}`), `Chats open: ${s.chats.filter(c => c.live).length}`].join('\n').replaceAll(who, 'Friend'), surface: e2.surface }); $.ui.toast('Copied. It has no chat text in it.') }} />
+                <Button key="report" label="Copy a problem report" onPress={async e2 => { await check($); const s = await read($, state); await $.ui.copy({ text: [`Friend add-on ${VERSION} (build ${BUILD})`, ...(s.checks ?? []).map(c => `${c.isFine ? 'OK' : 'PROBLEM'}: ${c.text}`), `Chats open: ${s.chats.filter(c => c.live).length}`].join('\n').replaceAll(who, 'Friend'), surface: e2.surface }); $.ui.toast('Copied. It has no chat text in it.') }} />
                 <Button key="end" label={now.isSure === 'disconnect' ? 'Tap again to disconnect' : 'Disconnect'} onPress={async () => {
                   if (now.isSure !== 'disconnect') { await set($, { isSure: 'disconnect', note: 'Disconnecting stops sharing. Tap Disconnect again to confirm.' }); return }
                   await act($, async () => {

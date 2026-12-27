@@ -305,7 +305,7 @@ test('an available update shows a one-click Update now button', async ($, on) =>
   engine(on, state, [])
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ key: 'update-now' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /version 9\.9\.9/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /new version of Claude Relay is ready/ })).toBeDefined()
   await ui.unmount()
 })
 

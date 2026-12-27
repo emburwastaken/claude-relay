@@ -1,6 +1,9 @@
 import type { Room, Rules, Prefs } from '../types'
 
-export const VERSION = '2.14.0'
+export const VERSION = '1.0'
+// Hidden build number. People only ever see VERSION ("1.0"); this just lets the one-click
+// updater and the plugin system tell one release from the next. Bump the last part each ship.
+export const BUILD = '1.0.14'
 export const ROOM: Room = { rev: 0, items: [], them: null }
 export const RULES: Rules = { isAway: false, status: '', isLight: true, hasCursors: true, until: 0, pausedUntil: 0, ownOnly: '', isRiskMine: false, perDay: 0, folders: [], idleDisconnect: 0, noImages: false }
 export const PREFS: Prefs = { hasSound: true, hasAlerts: true, isDoneToo: true, hasErrors: true, hasCommands: true, hasCursors: true, isQuiet: false, isCompact: false, status: '', sound: 'chimes', names: {}, stars: [], hidden: [], muted: [], alertLog: [], streak: 0, lastDay: '', seenTour: false, reduceMotion: false, seen: {}, read: {}, following: '', autoReads: false, level: {}, syncSecs: 2, hideImages: false, together: 0 }
