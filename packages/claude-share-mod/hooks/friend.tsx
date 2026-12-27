@@ -895,6 +895,7 @@ export function friend(on: On): void {
                     <Button key={`copy-${n}`} label="Copy" onPress={async e2 => { await $.ui.copy({ text: l.text, surface: e2.surface }); $.ui.toast('Copied') }} />
                     <Button key={`reply-${n}`} label="Reply" onPress={async () => { live.quote = `About this: "${l.text.replace(/\s+/g, ' ').slice(0, 300)}"\n\n`; await set($, { chosen: '', note: 'Your next message will answer that one.' }) }} />
                     <Button key={`pin-${n}`} label="Pin" onPress={async () => { await share($, { do: 'add', kind: 'pin', text: l.text.slice(0, 1000) }); await set($, { chosen: '' }) }} />
+                    <Button key={`todo-${n}`} label="To-do" onPress={async () => { await share($, { do: 'add', kind: 'todo', text: l.text.replace(/\s+/g, ' ').slice(0, 300) }); $.ui.toast('Added to your shared To-do list.'); await set($, { chosen: '' }) }} />
                     <Button key={`fwd-${n}`} label="Forward" onPress={async e2 => { await $.ui.copy({ text: l.text, surface: e2.surface }); $.ui.toast('Copied. Switch to another chat and paste it.'); await set($, { chosen: '' }) }} />
                   </Box>
                 )}
@@ -943,6 +944,8 @@ export function friend(on: On): void {
                 <Select key="effort" options={EFFORT.map(v => ({ value: v, label: v || 'Change effort' }))} value="" onSelect={v => void (v && send($, chat, `/effort ${v}`))} />
                 {(info?.context ?? 0) >= 60 && <Button key="compact" label="Free up memory" onPress={() => void send($, chat, '/compact')} />}
                 <Button key="fresh" label="New chat" onPress={async () => { await send($, chat, '/clear'); await set($, { at: '', lines: null }) }} />
+                <Button key="code" label="Send code from clipboard" onPress={async () => { const clip = await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'Get-Clipboard -Raw'], { timeoutMs: 5000 }).catch(() => null); const t = (clip?.stdout ?? '').replace(/\s+$/, ''); if (t) void send($, chat, '```\n' + t.slice(0, 4000) + '\n```'); else $.ui.toast('Your clipboard is empty — copy some code first.') }} />
+                <Button key="takeover" label="Ask them to take over" onPress={() => void share($, { do: 'add', kind: 'wave', text: `wants you to take over "${nameOf(chat, p)}"` })} />
               </Box>
             )}
           </Box>

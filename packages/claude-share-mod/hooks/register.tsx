@@ -157,6 +157,7 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const them = (await read($, room)).them
     const guestDraft = now.status === 'on' && them?.draft ? them.draft : ''
+    const draftHere = guestDraft !== '' && them?.chat ? (await $.session.id().catch(() => '')) === them.chat : true
     if (now.status === 'ask') {
       return (
         <Box flexDirection="column" gap="sm">
@@ -182,7 +183,7 @@ export const register: Register = on => {
       <Box flexDirection="column" gap="xs">
       {guestDraft !== '' && (
         <Box>
-          <Text color="info">✎ {now.host} is typing: </Text>
+          <Text color="info">✎ {now.host} is typing{draftHere ? '' : ' in another chat'}: </Text>
           <Text dimColor>{guestDraft.length > 140 ? `${guestDraft.slice(0, 140)}…` : guestDraft}</Text>
         </Box>
       )}

@@ -242,6 +242,14 @@ test('settings expose auto-approve reads and a per-chat notification level', asy
   await ui.unmount()
 })
 
+test('a chosen message can be added to the shared to-do list', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ chosen: 'k1' }) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'todo-0' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)
