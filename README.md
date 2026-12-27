@@ -37,6 +37,10 @@ A panel opens and walks you through connecting. Both friends install the same wa
 
 > If anything can't finish automatically, the installer leaves a folder on your Desktop with simple step-by-step instructions. You're never left stuck.
 
+### Don't want to use a terminal?
+
+Download **[install.bat](https://github.com/emburwastaken/claude-relay/raw/main/install.bat)** (right-click the link → *Save link as…*), then **double-click it**. It asks for Administrator — click **Yes** — and does everything above for you. If Windows shows a blue "Windows protected your PC" box, click **More info → Run anyway** (it's just a new file, not a known one yet).
+
 ---
 
 ## What you can do
