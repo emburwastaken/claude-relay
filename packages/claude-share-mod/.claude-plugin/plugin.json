@@ -1,0 +1,1 @@
+{ "name": "relay-share", "version": "1.0.0", "description": "Show your Claude Code chats to a friend who uses Relay, and let them send messages if you want.", "author": { "name": "Relay" }, "types": "./types/index.d.ts" }
