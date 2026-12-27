@@ -13,7 +13,7 @@ export const PANE = 'friend'
 const PORT = 47821
 const URL = `http://127.0.0.1:${PORT}`
 const TAILSCALE = 'https://tailscale.com/download'
-const INSTALL = "irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex"
+const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; ipconfig /flushdns|Out-Null; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1'|iex"
 const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0 }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
 const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })

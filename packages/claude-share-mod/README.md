@@ -14,10 +14,12 @@ It all happens inside the Claude app on Windows. There's no other app to learn.
 Right-click the **Start button**, click **Terminal** or **Windows PowerShell**, then paste this one command and press Enter:
 
 ```powershell
-irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex
+[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; ipconfig /flushdns|Out-Null; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1'|iex
 ```
 
-This installs both the add-on and the small program that runs the connection. If it can't finish automatically, it saves the files to a folder on your Desktop with a text file explaining the few manual steps.
+This installs both the add-on and the small program that runs the connection, and fixes common reasons a PC can't reach GitHub. If it can't finish automatically, it saves the files to a folder on your Desktop with a text file explaining the few manual steps.
+
+If your PC has trouble reaching websites, open PowerShell **as Administrator** (right-click Start → Terminal (Admin)) before pasting — that lets it switch your DNS to a public one if needed.
 
 When it says **Done!**, fully quit the Claude app (right-click its icon near the clock → Quit) and open it again. Then start a chat and type `/friend`.
 

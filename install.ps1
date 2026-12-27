@@ -11,6 +11,35 @@ function Write-Step($msg) { Write-Host ""; Write-Host $msg -ForegroundColor Cyan
 function Write-Good($msg) { Write-Host $msg -ForegroundColor Green }
 function Write-Bad($msg)  { Write-Host $msg -ForegroundColor Yellow }
 
+# --- Fix connectivity first (helps PCs that can't reach GitHub) ---
+function Fix-Connectivity {
+  # 1. Force TLS 1.2. Old PowerShell uses TLS 1.0, which GitHub and many sites now refuse.
+  try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+  # 2. Clear the DNS cache (gets rid of bad or stale entries).
+  try { ipconfig /flushdns | Out-Null } catch {}
+
+  # 3. If GitHub still can't be reached, switch the active connection to a public DNS.
+  if (Test-Site 'https://raw.githubusercontent.com') { return }
+  Write-Bad "Having trouble reaching GitHub - trying to fix it..."
+  $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  if ($admin) {
+    try {
+      $active = Get-NetIPConfiguration -EA SilentlyContinue | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' }
+      foreach ($a in $active) { Set-DnsClientServerAddress -InterfaceIndex $a.InterfaceIndex -ServerAddresses ('1.1.1.1','8.8.8.8') -EA SilentlyContinue }
+      ipconfig /flushdns | Out-Null
+      Write-Good "Switched DNS to Cloudflare (1.1.1.1) + Google (8.8.8.8). This also helps other blocked sites."
+      Write-Host "   To undo later: Settings > Network & internet > your connection > DNS server > set back to Automatic."
+    } catch {}
+  } else {
+    Write-Bad "   Tip: close this, re-open PowerShell as Administrator (right-click Start > Terminal (Admin)), and run the command again - that lets it fix the DNS for you."
+  }
+}
+function Test-Site($url) {
+  try { Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 8 -Method Head | Out-Null; return $true } catch { return $false }
+}
+
+Fix-Connectivity
+
 Write-Step "Claude Relay - installing..."
 
 # --- Try the clean install first ---
