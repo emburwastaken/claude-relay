@@ -309,6 +309,16 @@ test('an available update shows a one-click Update now button', async ($, on) =>
   await ui.unmount()
 })
 
+test('the invite screen explains the flow and keeps the copy button', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ step: 'invite' }) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Invite your friend/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /so you can see and help with their Claude/ })).toBeDefined()
+  expect(await ui.find({ key: 'copy' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('the logo is a tappable brand element', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({}) }
   engine(on, state, [])

@@ -74,6 +74,12 @@ async function folder($: $): Promise<string> {
   return `${(await $.process.hookEnv()).CLAUDE_PLUGIN_DATA}/friend`
 }
 
+/** Stop any running relay-host so a fresh copy can take the port. */
+async function killHost($: $): Promise<void> {
+  await $.process.run(['taskkill', '/F', '/IM', 'relay-host.exe']).catch(() => {})
+  await $.clock.sleep(700)
+}
+
 /** Unblock the exe (remove Zone.Identifier) and add a Defender exclusion so AV false positives don't silently kill the host. */
 async function unblock($: $, exe: string): Promise<void> {
   if (live.unblocked) return
@@ -114,6 +120,11 @@ async function ensure($: $): Promise<boolean> {
   if (live.isStarting || now < live.startedAt + 4000) return false
   const ip = await address($)
   if (!ip) return false
+  // We only get here without a working host. If something is still listening on our port, it's a
+  // leftover copy (e.g. from before an update) whose key no longer matches — replacing it lets the
+  // fresh copy bind the port and hand us a key that works, instead of "isn't paired" forever.
+  const health = await host($, 'GET', '/api/health').catch(() => null)
+  if (health?.status === 200) await killHost($)
   const exe = `${$.plugin.root}/bin/relay-host.exe`
   await unblock($, exe)
   if (!(await repair($, exe))) return false
@@ -437,16 +448,21 @@ async function connect($: $): Promise<void> {
   await set($, { note: isUp ? '' : "It hasn't started yet. If Windows asked about relay-host, click Allow, then try again." })
 }
 async function copySteps($: $, surface: any): Promise<void> {
-  await act($, async () => {
-    const ip = await address($)
-    if (!ip) return void (await set($, { step: 'tailscale' }))
+  const ip = await address($)
+  if (!ip) return void (await set($, { step: 'tailscale' }))
+  await set($, { note: 'Getting your invite ready…' })
+  const up = await ensure($)
+  if (!up) return void (await set($, { note: 'Relay is still starting on your PC. If Windows or your antivirus asked about relay-host, click Allow — then tap this button again in a moment.' }))
+  try {
     const got = await host<{ code: string }>($, 'POST', '/api/invites')
-    if (got.status !== 200) return got
+    if (got.status !== 200) return void (await set($, { note: 'Not quite ready yet — give it a few seconds and tap the button again.' }))
     const took = await $.ui.copy({ text: steps(`http://${ip}:${PORT}/#${got.data.code}`, live.share), surface })
-    if (!took.isCopied) throw new Error('not copied')
-    $.ui.toast('Copied. Paste it in a message to your friend.')
-    return got
-  })
+    if (!took.isCopied) return void (await set($, { note: "Couldn't copy to the clipboard. Tap the button once more." }))
+    await set($, { note: '' })
+    $.ui.toast('Copied! Paste it into a message to your friend.')
+  } catch {
+    await set($, { note: 'The connection dropped for a second. Tap the button again.' })
+  }
 }
 async function answer($: $, chat: Open, ask: Ask, allow: boolean, answers?: Record<string, string>, extra?: { note?: string; keep?: boolean; command?: string }): Promise<void> {
   if (await act($, () => host($, 'POST', `/api/friends/chat/${encodeURIComponent(chat.id)}/decide`, { ask: ask.id, allow, ...(answers ? { answers } : {}), ...(extra ? { extra } : {}) }))) await set($, { picked: {}, isSure: '' })
@@ -700,19 +716,22 @@ export function friend(on: On): void {
       return (
         <Box flexDirection="column" gap="md" padding="md">
           <Progress label="Setup" value={2} max={3} valueText="Step 2 of 3" />
-          <Text weight="semibold">Connect to your friend</Text>
+          <Text weight="semibold">Invite your friend</Text>
+          <Text dimColor>You're inviting your friend so you can see and help with their Claude. Do the two steps below, then wait — once they finish, their chats appear here.</Text>
           {waiting}
-          <Text>1. Let your friend's PC find yours. You do this once per friend.</Text>
-          <Text dimColor>Open Tailscale's website and find this PC in the list. Click the three dots beside it, choose Share, and copy the share link.</Text>
+          <Text weight="semibold">1. Let their PC reach yours</Text>
+          <Text dimColor>Your friend's PC connects to this one, so it needs permission. Open Tailscale, find THIS PC in the list, click the three dots → Share, and copy the link it gives you. You only do this once per friend.</Text>
           <Button key="machines" label="Open Tailscale's website" onPress={() => void web($, 'https://login.tailscale.com/admin/machines')} />
-          <Input key="share" placeholder="Paste the share link here, then press Enter" submitLabel="save" value={live.share} onSubmit={async text => {
+          <Input key="share" placeholder="Paste that share link here, then press Enter" submitLabel="save" value={live.share} onSubmit={async text => {
             const link = /https:\/\/login\.tailscale\.com\/[^\s"<>]+/.exec(text)?.[0] ?? ''
             live.share = link
             await set($, { note: link ? 'Saved. Now do step 2.' : "That isn't a Tailscale share link. Copy it again from Tailscale." })
           }} />
-          <Text>2. Send your friend the steps.</Text>
-          <Button key="copy" label="Copy the steps for my friend" variant="primary" onPress={p => void copySteps($, p.surface)} />
-          <Text>3. Wait here. When they finish, their number shows up in this panel.</Text>
+          <Text weight="semibold">2. Send your friend the setup</Text>
+          <Text dimColor>This copies a ready-made message that walks them through everything. Paste it to your friend in any chat or email.</Text>
+          <Button key="copy" label="Copy the setup message for my friend" variant="primary" onPress={p => void copySteps($, p.surface)} />
+          <Text weight="semibold">3. Wait for them</Text>
+          <Text dimColor>When your friend finishes, a number shows up here. Check it matches the one they tell you — then you're connected.</Text>
           {note}
           {back}
         </Box>
