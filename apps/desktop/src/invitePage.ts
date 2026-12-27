@@ -11,6 +11,23 @@ export const inviteText = (link: string, share: string) => [
   `${share ? 3 : 2}. Open this in your browser: ${link}`, "   Type your name and click Join. Then tell me the number you see, so I know it's you.", "",
   "That last link works once, for one hour. If it runs out, ask me for a new one.", "If you have the Relay app, you can paste this whole message there instead."].join("\n");
 
+// The repository is private: a friend must be invited to it and signed in to GitHub, so their browser downloads this, not Claude.
+const ADDON = "https://github.com/emburwastaken/claude-relay/raw/main/addon/relay-share.zip";
+/** For a friend whose own Claude will be used from here. They install nothing but Tailscale and a small add-on. */
+export function showText(link: string, share: string) {
+  const n = share ? 1 : 0;
+  return ["Let me use your Claude Code with you! It takes about 5 minutes, once.", "",
+    "1. Install Tailscale and sign in (free): https://tailscale.com/download", "   Why: it makes a private link between our two PCs.",
+    ...(share ? [`2. Open this and accept my PC: ${share}`] : []),
+    `${2 + n}. Accept my GitHub invite (check your email), then open this in the same browser to download the add-on: ${ADDON}`,
+    `${3 + n}. In the Claude app, open the Code tab, start a chat and paste this:`, "",
+    `Please install a Claude Code add-on from my friend. It's relay-share.zip in my Downloads folder. Show me what's in it, and put its relay-share folder in the .claude\\skills folder in my user folder.`, "",
+    `${4 + n}. Start a new chat in the Code tab and paste this:`, "", `/relay-share ${link}`, "",
+    `${5 + n}. Click "Allow everything", then tell me the number you see.`, "",
+    "What you're allowing: I can see your Claude Code chats, send messages, and approve what Claude does. So I can approve commands while you're away. You can turn it off any time with the buttons above your message box.", "",
+    "If step " + (4 + n) + " says it doesn't know that command, update Claude, quit it from its icon near the clock, and open it again.", `To add it by hand instead: open relay-share.zip and drag the relay-share folder into %USERPROFILE%\\.claude\\skills (make the skills folder if it isn't there).`, "The link works once, for one hour."].join("\n");
+}
+
 /** One file a friend can open before they have Tailscale. It holds the whole way in and checks the connection by itself. */
 export function invitePage(name: string, link: string, share: string) {
   const who = esc(name || "your friend"), step = (title: string, body: string) => `<li><h2>${title}</h2>${body}</li>`;

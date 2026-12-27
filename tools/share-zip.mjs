@@ -6,7 +6,7 @@ if (!process.argv.includes("--no-build") || !existsSync(exe)) {
   const flags = [[homedir(), "~"], [process.cwd(), "relay"]].map(([a, b]) => `--remap-path-prefix=${a}=${b}`);
   execFileSync("cargo", ["build", "--release", "-p", "relay-host", "--target-dir", path.join(target, "addon")], { stdio: "inherit", env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f") } });
 }
-const files = [".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/register.tsx", "hooks/friend.tsx", "hooks/net.ts", "hooks/share.ts", "types/index.d.ts", "README.md"].map((f) => [f, readFileSync(from + f)]); files.push(["bin/relay-host.exe", readFileSync(exe)]);
+const files = [".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/register.tsx", "hooks/friend.tsx", "hooks/answers.ts", "hooks/common.ts", "hooks/cursor.tsx", "hooks/track.tsx", "hooks/net.ts", "hooks/share.ts", "types/index.d.ts", "README.md"].map((f) => [f, readFileSync(from + f)]); files.push(["bin/relay-host.exe", readFileSync(exe)]);
 const parts = [], dir = []; let at = 0;
 for (const [f, data] of files) {
   const name = Buffer.from("relay-share/" + f), z = deflateRawSync(data, { level: 9 }), h = Buffer.alloc(26);

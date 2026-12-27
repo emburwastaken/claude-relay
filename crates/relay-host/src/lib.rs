@@ -39,7 +39,7 @@ pub struct Inner {
     pub tickets: Mutex<HashMap<String, Ticket>>, pub pair_tries: Mutex<VecDeque<i64>>,
     pub sessions: tokio::sync::Mutex<(i64, Vec<Value>)>, pub addrs: Mutex<Vec<SocketAddr>>, pub router: std::sync::OnceLock<axum::Router>,
     pub building: Mutex<HashMap<String, (String, Arc<tokio::sync::Notify>)>>, pub reindex: tokio::sync::Notify, pub shell: std::sync::OnceLock<Shell>,
-    pub friends: Mutex<friends::Chats>, pub friend_wants: Mutex<HashMap<(String, String), tokio::sync::oneshot::Sender<Value>>>, pub desk: Mutex<desk::Desk>, pub link: Option<desk::Link>, pub listener: Mutex<Option<tokio::task::AbortHandle>>,
+    pub friends: Mutex<friends::Chats>, pub rooms: Mutex<friends::Rooms>, pub friend_wants: Mutex<HashMap<(String, String), tokio::sync::oneshot::Sender<Value>>>, pub desk: Mutex<desk::Desk>, pub link: Option<desk::Link>, pub listener: Mutex<Option<tokio::task::AbortHandle>>,
 }
 #[derive(Clone)]
 pub struct App(pub Arc<Inner>);
@@ -187,7 +187,7 @@ pub async fn serve(cfg: Config) -> Result<Running, String> {
         db: Mutex::new(db), bus: broadcast::channel(2048).0, worker, data: cfg.data, asks: Default::default(), drafts: Default::default(),
         tickets: Default::default(), pair_tries: Default::default(), sessions: tokio::sync::Mutex::new((0, vec![])), addrs: Mutex::new(addrs.clone()), router: Default::default(),
         building: Default::default(), reindex: Default::default(), shell: Default::default(),
-        friends: Default::default(), friend_wants: Default::default(), desk: Mutex::new(desk::Desk { key: secret(), ..Default::default() }), link: cfg.link, listener: Default::default(),
+        friends: Default::default(), rooms: Default::default(), friend_wants: Default::default(), desk: Mutex::new(desk::Desk { key: secret(), ..Default::default() }), link: cfg.link, listener: Default::default(),
     }));
     if let Err(x) = desk::sync(&app) { eprintln!("{x}"); }
     let sweeper = app.clone();

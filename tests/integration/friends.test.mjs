@@ -34,6 +34,18 @@ test("requests, questions and Stop reach the friend's Claude, first answer wins"
 test("saved chats are asked for and answered by the friend's own add-on", async () => {
   await push(); const wait = api(host, "GET", "/api/friends/past/" + fid); const w = (await pull()).b.wants[0]; await api(guest, "POST", "/api/friends/give", { id: w.id, data: "fake" }); await api(friend, "POST", "/api/friends/give", { id: w.id, data: { chats: [{ id: S, title: "Old" }] } }); assert.equal((await wait).b.chats[0].title, "Old");
 });
+test("the shared space reaches both sides, and only them", async () => {
+  const mine = (b) => api(host, "POST", "/api/friends/room/" + fid, b), theirs = (b) => api(friend, "POST", "/api/friends/room", b); await push();
+  const wait = pull({ room: 0 }); await new Promise((r) => setTimeout(r, 150)); await mine({ op: { do: "add", kind: "todo", text: "Fix the bell" }, here: { status: "eating" } }); const got = (await wait).b.room; assert.equal(got.items[0].text, "Fix the bell"); assert.equal(got.items[0].host, true); assert.equal(got.them.status, "eating");
+  await theirs({ op: { do: "set", id: got.items[0].id, done: true }, here: { away: true } }); const seen = (await mine({ rev: 0 })).b; assert.equal(seen.items[0].done, true); assert.equal(seen.them.away, true); assert.equal((await mine({ rev: seen.rev })).b.items, undefined);
+  assert.equal((await mine({ op: { do: "add", kind: "nope", text: "x" } })).s, 400); assert.equal((await api(guest, "POST", "/api/friends/room/" + fid, {})).s, 403); assert.equal((await api(guest, "POST", "/api/friends/room", {})).s, 403); assert.ok([401, 403].includes((await api(friend, "POST", "/api/friends/room/" + fid, {})).s));
+  await theirs({ op: { do: "add", kind: "log", text: "allowed Bash" } }); const log = (await mine({ rev: 0 })).b.items.at(-1); await mine({ op: { do: "del", id: log.id } }); assert.ok((await mine({ rev: 0 })).b.items.some((x) => x.id === log.id), "history can't be removed");
+});
+test("a note, an edit and what an answer covers reach the friend, and questions go to the named chat", async () => {
+  await push({ info: { model: "opus" } }); assert.equal((await chat()).info.model, "opus"); const wait = api(friend, "POST", "/api/friends/ask", { session: S, tool: "Bash", input: { command: "ls" }, more: { keep: true } }); await new Promise((r) => setTimeout(r, 200)); const a = (await chat()).asks[0]; assert.equal(a.more.keep, true);
+  await api(host, "POST", "/api/friends/chat/" + id() + "/decide", { ask: a.id, allow: false, extra: { note: "use dir" } }); assert.equal((await wait).b.extra.note, "use dir");
+  const w = api(host, "POST", "/api/friends/do/" + fid, { session: S, want: { kind: "tree", path: "src" } }), q = (await pull()).b.wants[0]; assert.equal(q.want.path, "src"); await api(friend, "POST", "/api/friends/give", { id: q.id, data: { list: [] } }); assert.deepEqual((await w).b, { list: [] }); assert.equal((await api(guest, "POST", "/api/friends/do/" + fid, { want: {} })).s, 403);
+});
 test("removing the friend cuts them off and their chats are gone", async () => {
   await api(host, "POST", "/api/devices/" + fid, { action: "revoke" }); assert.deepEqual((await api(host, "GET", "/api/friends")).b, []); assert.ok([401, 403].includes((await push()).s));
 });

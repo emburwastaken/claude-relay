@@ -59,11 +59,11 @@ pub fn router(app: App, ui: &std::path::Path) -> Router {
         .route("/api/desk", get(desk::list)).route("/api/desk/setup", get(desk::setup)).route("/api/desk/decide", post(desk::decide)).route("/api/desk/stop", post(desk::stop)).route("/api/desk/send", post(desk::send))
         .route("/api/desk/poll", post(desk::poll)).route("/api/desk/do", post(desk::act)).route("/api/desk/ask", post(desk::ask))
         .route("/api/friends", get(friends::list)).route("/api/friends/push", post(friends::push)).route("/api/friends/pull", post(friends::pull)).route("/api/friends/hide", post(friends::hide))
-        .route("/api/friends/ask", post(friends::ask)).route("/api/friends/chat/{id}", get(friends::read).post(friends::send)).route("/api/friends/chat/{id}/decide", post(friends::decide)).route("/api/friends/chat/{id}/stop", post(friends::stop)).route("/api/friends/give", post(friends::give)).route("/api/friends/past/{device}", get(friends::past))
+        .route("/api/friends/ask", post(friends::ask)).route("/api/friends/chat/{id}", get(friends::read).post(friends::send)).route("/api/friends/chat/{id}/decide", post(friends::decide)).route("/api/friends/chat/{id}/stop", post(friends::stop)).route("/api/friends/give", post(friends::give)).route("/api/friends/do/{device}", post(friends::ask_for)).route("/api/friends/room", post(friends::room_friend)).route("/api/friends/room/{device}", post(friends::room_host)).route("/api/friends/past/{device}", get(friends::past))
         .route("/api/restore", post(store::restore)).route("/api/shell", post(store::shell))
         .route("/ws", get(|u: WebSocketUpgrade, ConnectInfo(from): ConnectInfo<SocketAddr>, State(a): State<App>| async move { u.max_message_size(4 * 1024 * 1024).on_upgrade(move |s| ws::run(a, s, !from.ip().is_loopback())) }))
         .fallback_service(ServeDir::new(ui).fallback(ServeFile::new(ui.join("index.html"))))
-        .layer(DefaultBodyLimit::max(4 * 1024 * 1024)).layer(cors).layer(axum::middleware::from_fn_with_state(app.clone(), gate)).with_state(app)
+        .layer(DefaultBodyLimit::max(6 * 1024 * 1024)).layer(cors).layer(axum::middleware::from_fn_with_state(app.clone(), gate)).with_state(app)
 }
 /// While sharing is off, only this PC is answered, even on a connection that was already open.
 async fn gate(State(a): State<App>, ConnectInfo(from): ConnectInfo<SocketAddr>, r: axum::extract::Request, next: axum::middleware::Next) -> Response {
@@ -146,7 +146,7 @@ async fn set_device(State(a): State<App>, d: Auth, Path(id): Path<String>, Json(
         db.audit(&d.0.id, &format!("device.{}", b.action), &id, "ok");
         n
     };
-    if b.action == "revoke" { a.tickets.lock().unwrap().retain(|_, t| t.device != id); a.friends.lock().unwrap().retain(|k, _| k.0 != id); }
+    if b.action == "revoke" { a.tickets.lock().unwrap().retain(|_, t| t.device != id); a.friends.lock().unwrap().retain(|k, _| k.0 != id); friends::forget(&a, &id); }
     let _ = a.bus.send(Bus::Policy);
     Ok(Json(json!({ "changed": n })))
 }

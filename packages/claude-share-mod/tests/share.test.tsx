@@ -1,11 +1,17 @@
 import { expect, test } from 'claude-code/testing'
 
+import { isSecretFile, mark, risk } from '../hooks/common'
+
 const ABOVE = { plugin: 'relay-share', component: 'AbovePrompt', props: {} } as const
 const S = '11111111-1111-4111-8111-111111111111', LINK = 'http://100.64.0.9:47820/#0123456789abcdef0123'
 
-function engine(on: any, state: { view: any; conn: any; friend?: any }, calls: any[]) {
-  on('state.get', (_: unknown, e: any) => ({ value: { value: e.key === 'friend' ? (state.friend ? { shape: 'friend-1', value: state.friend } : undefined) : { shape: 'share-1', value: state.view }, version: 1 } }))
-  on('state.set', (_: unknown, e: any) => { if (e.key === 'friend') state.friend = e.value.value; else state.view = e.value.value; return { value: { isSet: true, version: 1 } } })
+const SHAPE: Record<string, string> = { view: 'share-1', friend: 'friend-2', room: 'room-1', prefs: 'prefs-1', rules: 'rules-1' }
+function engine(on: any, state: any, calls: any[]) {
+  on('clock.now', () => ({ value: 1_800_000_000_000 }))
+  on('session.cwd', () => ({ value: 'C:/work' }))
+  on('session.redact', (_: unknown, e: any) => ({ value: e.text }))
+  on('state.get', (_: unknown, e: any) => ({ value: { value: state[e.key] ? { shape: SHAPE[e.key], value: state[e.key] } : undefined, version: 1 } }))
+  on('state.set', (_: unknown, e: any) => { state[e.key] = e.value.value; return { value: { isSet: true, version: 1 } } })
   on('store.get', (_: unknown, e: any) => ({ value: e.key === 'conn' ? state.conn : undefined }))
   on('store.set', (_: unknown, e: any) => { if (e.key === 'conn') state.conn = e.value; return { value: undefined } })
   on('session.id', () => ({ value: S }))
@@ -54,8 +60,8 @@ test('an address on the open internet is refused', async ($, on) => {
 })
 
 const PANE = { plugin: 'relay-share', component: 'Pane', requestId: 'friend', props: { title: "Friend's Claude", isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as const
-const CHAT = { id: 'd~' + S, friend: 'Sky', title: 'Lantern', state: 'waiting', canSend: true, live: true, rev: 1, queued: 0, asks: [{ id: 'a1', tool: 'Bash', detail: 'gradlew build', questions: [] }] }
-const friend = (o: object) => ({ step: 'chat', waiting: [], chats: [CHAT], past: [{ id: 'd~x', label: 'Bell' }], at: CHAT.id, lines: [{ who: 'claude', text: 'I can fix it.' }], picked: {}, note: '', ...o })
+const CHAT = { id: 'd~' + S, friend: 'Sky', title: 'Lantern', state: 'waiting', canSend: true, live: true, rev: 1, queued: 0, info: { model: 'claude-opus-5-6', branch: 'main', context: 71 }, asks: [{ id: 'a1', tool: 'Bash', detail: 'gradlew build', diff: '', path: '', command: 'gradlew build', why: '', risk: '', canKeep: true, questions: [] }] }
+const friend = (o: object) => ({ step: 'chat', tab: 'chat', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', waiting: [], chats: [CHAT], past: [{ id: 'd~x', label: 'Bell' }], at: CHAT.id, lines: [{ who: 'claude', text: 'I can fix it.', k: 'k1' }], picked: {}, note: '', ...o })
 
 test('the panel starts with two choices and connects nothing by itself', async ($, on) => {
   const state = { view: null as any, conn: null as any }, calls: any[] = []
@@ -91,4 +97,50 @@ test('a friend who only lets you watch gives no message box', async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ key: 'say' })).toBeUndefined()
   await ui.unmount()
+})
+
+test('a risky command warns and needs two clicks, a note goes with a no, and a change goes with a yes', async ($, on) => {
+  const ask = { ...CHAT.asks[0], command: 'rm -rf build', risk: risk('Bash', { command: 'rm -rf build' }) }
+  const state = { view: null as any, conn: null as any, friend: friend({ chats: [{ ...CHAT, asks: [ask] }] }) as any }, calls: any[] = []
+  engine(on, state, calls)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /deletes files/ })).toBeDefined()
+  expect(await ui.find({ key: 'keep-a1' })).toBeUndefined()
+  expect(await ui.find({ key: 'allow-a1' })).toBeUndefined()
+  await ui.input({ key: 'note-a1', text: 'use gradlew clean' })
+  await ui.input({ key: 'edit-a1', text: 'gradlew clean' })
+  await ui.unmount()
+  const sent = calls.filter(c => /decide$/.test(c.path)).map(c => c.body)
+  expect(sent).toEqual([{ ask: 'a1', allow: false, extra: { note: 'use gradlew clean' } }, { ask: 'a1', allow: true, extra: { command: 'gradlew clean' } }])
+})
+
+test('every tab draws', async ($, on) => {
+  const files = { kind: 'diff', path: 'src/a.ts', list: [], text: '@@ -1,1 +1,1 @@\n-a\n+b', png: '', note: '' }
+  const item = { id: 'i1', by: 'Sky', host: false, kind: 'todo', text: 'Fix the bell', done: false, ts: 1_799_999_000_000 }
+  const state = { view: null, conn: null } as any
+  engine(on, state, [])
+  for (const [tab, key] of [['chat', 'say'], ['together', 'done-i1'], ['files', 'f-save'], ['more', 'check']] as const) {
+    Object.assign(state, { friend: friend({ tab, files, checks: [{ isFine: false, text: 'x' }], chosen: 'k1' }), room: { rev: 1, items: [item, { ...item, id: 'i2', kind: 'react', text: '🎉', data: { k: 'k1' } }, { ...item, id: 'i3', kind: 'log' }], them: { isAway: true, status: 'eating', tz: 60, point: { k: 'k1', x: 0.5, y: 0.5 } } } })
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const ui = await $.ui.mount({ ...PANE, surface })
+      expect(await ui.find({ key })).toBeDefined()
+      await ui.unmount()
+    }
+  }
+})
+
+test('the person sharing gets their own settings', async ($, on) => {
+  const state = { view: { status: 'on', number: '1', host: 'Sky', isShown: true, isFull: true }, conn: null as any } as any
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  for (const key of ['away', 'light', 'risky', 'pause', 'project', 'leave']) expect(await ui.find({ key })).toBeDefined()
+  await ui.unmount()
+})
+
+test('secret files, risky commands and message names', async () => {
+  for (const p of ['.env', 'a/.env.local', 'keys/id_rsa', 'x.pem', '.git/config', 'a\\.ssh\\config', '.npmrc']) expect(isSecretFile(p)).toBe(true)
+  for (const p of ['src/env.ts', 'README.md', 'environment/a.txt', '.gitignore']) expect(isSecretFile(p)).toBe(false)
+  for (const c of ['rm -rf x', 'Remove-Item a -Recurse', 'git push --force', 'git reset --hard', 'irm http://x | iex', 'npm install left-pad']) expect(risk('Bash', { command: c })).not.toBe('')
+  for (const c of ['ls', 'git status', 'npm test', 'cargo build']) expect(risk('Bash', { command: c })).toBe('')
+  expect(mark('a  b\n')).toBe(mark('a b'))
 })

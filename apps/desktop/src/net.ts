@@ -65,7 +65,7 @@ const PRIVATE = "private-";
 export type Status = "connecting" | "online" | "offline" | "revoked" | "pending";
 
 /** One live connection: durable events, presence and shared drafts. */
-export type DeskChat = { session: string; title: string; state: "busy" | "waiting" | "idle"; stopping: boolean; asks: { id: string; tool: string; input: any; at: number }[] };
+export type DeskChat = { session: string; title: string; state: "busy" | "waiting" | "idle"; stopping: boolean; canSend?: boolean; asks: { id: string; tool: string; input: any; at: number }[] };
 export class Live {
   status: Status = "connecting"; me: Device | null = null; events: Ev[] = []; deltas: Record<string, string> = {};
   peers = new Map<string, Peer>(); pending = new Set<string>(); policy = 0; version = 0; lastSync = 0; filesRev = 0; saved: Record<string, { by: string; at: number }> = {}; logs: Record<string, string> = {};

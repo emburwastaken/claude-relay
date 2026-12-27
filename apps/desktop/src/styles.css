@@ -134,3 +134,5 @@ dialog{border-radius:16px;max-height:88vh;overflow:auto;padding:1.2rem 1.4rem}di
 .where{padding-top:.8rem}
 
 .how{line-height:1.5}.how summary{cursor:pointer}.how ol{padding-left:1.4rem;display:grid;gap:.5rem}.how h3{margin:.9rem 0 .2rem}.how p{margin:.3rem 0}
+.whose{display:grid;grid-template-columns:1fr 1fr;gap:.2rem;padding:.2rem;margin-bottom:.5rem;border-radius:10px;background:var(--raised)}.whose button{border:0;background:none;padding:.4rem .3rem;border-radius:8px;font-size:.85rem}.whose button[aria-selected=true]{background:var(--bg);font-weight:600}.whose b{margin-left:.35rem;padding:0 .4rem;border-radius:9px;background:#e8a33d;color:#201300;font-size:.75rem}
+.say{width:100%;border:0;background:none;resize:none;outline:none;padding:.7rem .8rem;font:inherit;color:inherit;field-sizing:content;max-height:40vh}.tools select{width:auto;padding:.2rem .4rem;font-size:.82rem}.connect{margin:1rem auto}.item span>small{display:block;color:var(--muted)}.ask fieldset{margin:.4rem 0}

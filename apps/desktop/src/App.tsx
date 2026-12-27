@@ -10,12 +10,13 @@ import { People } from "./People";
 import { Settings } from "./Settings";
 import { Action, Md, Transcript, type Entry } from "./Transcript";
 import { Menu, UpdateBar } from "./Extras";
+import { ConnectFriend, Decide, FriendList, FriendView, SendBox, useFriends } from "./Friend";
 import { Pal } from "./Pal";
 import { Pointers, Toasts } from "./Presence";
 import { Dialog, folder, pick, say, size, useAct, when } from "./ui";
 
 const stateText: Record<string, string> = { starting: "Starting", running: "Working", waiting: "Needs a decision", idle: "Ready", interrupted: "Interrupted", ended: "Ended", error: "Stopped with an error" };
-type View = { kind: "new" } | { kind: "run"; id: string } | { kind: "chat"; id: string; at?: string };
+type View = { kind: "new" } | { kind: "run"; id: string } | { kind: "chat"; id: string; at?: string } | { kind: "friend"; id: string };
 type Pane = "talk" | "files" | "builds" | "downloads";
 const keyOf = (v: View) => (v.kind === "new" ? "new" : v.id);
 
@@ -44,8 +45,10 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
   const [pane, setPane] = useState<Pane | null>(null), [dlg, setDlg] = useState<"" | "people" | "settings" | "find" | "where">(""), sh = useShell(), [hostName, setHostName] = useState(""), [target, setTarget] = useState<{ root: string; path: string; n: number } | null>(null), [follow, setFollow] = useState("");
   const [runs, setRuns] = useState<Run[]>([]), [sessions, setSessions] = useState<Session[]>([]), [q, setQ] = useState(""), [cover, setCover] = useState(""), [err, setErr] = useState(""), [arch, setArch] = useState(false), [all, setAll] = useState(new Set<string>());
   const [hits, setHits] = useState<{ hits: { session: string; uuid: string; text: string }[]; indexed: number; total: number } | null>(null), [seen, setSeen] = useState<Record<string, number>>(() => JSON.parse(localStorage.getItem("relay.seen") ?? "{}")), { act, note, setNote } = useAct();
+  const [theirs, setTheirs] = useState(() => st.view.kind === "friend" || sessionStorage.getItem("relay.friend") === "1"), friends = useFriends(live, live.me?.role === "host" && live.status === "online"), asked = friends.filter((c) => c.asks.length).length;
   const { view, side, tabs } = st, isHost = live.me?.role === "host", online = live.status === "online";
   const go = useCallback((v: View, own = true) => { if (own) setFollow(""); setSt((s) => ({ ...s, view: v, side: s.side && keyOf(s.side) === keyOf(v) ? null : s.side, tabs: v.kind === "new" || s.tabs.some((t) => keyOf(t) === keyOf(v)) ? s.tabs : [...s.tabs.slice(-9), { ...v, at: undefined } as View] })); }, []);
+  useEffect(() => { if (sessionStorage.getItem("relay.friend")) { sessionStorage.removeItem("relay.friend"); go({ kind: "friend", id: "friends" }); } }, []);
   const shut = (k: string) => setSt((s) => { const t = s.tabs.filter((x) => keyOf(x) !== k); return { tabs: t, side: s.side && keyOf(s.side) === k ? null : s.side, view: keyOf(s.view) === k ? t.at(-1) ?? { kind: "new" } : s.view }; });
   useEffect(() => { localStorage.setItem(K, JSON.stringify(st)); }, [st]);
   const runMark = live.events.filter((e) => e.kind === "run_state" || e.kind === "run_created").length;
@@ -61,7 +64,7 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
   useEffect(() => { live.style = { shape: prefs.shape, size: prefs.pointerSize, outline: prefs.pointerOutline }; live.announce(); }, [live, prefs.shape, prefs.pointerSize, prefs.pointerOutline]);
   // What others may know about where this person is. Hidden chats are never named.
   const cur = view.kind === "chat" ? sessions.find((s) => s.sessionId === view.id) : undefined, run = view.kind === "run" ? runs.find((r) => r.id === view.id) : undefined;
-  const secret = view.kind === "chat" && (!cur || cur.excluded), title = view.kind === "new" ? "a new chat" : cur ? cur.customTitle || cur.summary : run?.title || "a chat";
+  const secret = view.kind === "friend" || view.kind === "chat" && (!cur || cur.excluded), title = view.kind === "new" ? "a new chat" : cur ? cur.customTitle || cur.summary : run?.title || "a chat";
   useEffect(() => { live.announce({ view: !prefs.shareView ? undefined : secret ? "a private chat" : title.slice(0, 40), nav: !prefs.shareView || secret ? null : { kind: view.kind, id: keyOf(view) } }); }, [live, keyOf(view), secret, title, prefs.shareView, online]);
   const lead = follow ? [...live.peers.values()].find((p) => p.device === follow) : undefined, nav = lead?.state?.nav;
   useEffect(() => { if (nav && ["new", "run", "chat"].includes(nav.kind) && nav.id !== keyOf(view)) go((nav.kind === "new" ? { kind: "new" } : { kind: nav.kind, id: String(nav.id) }) as View, false); }, [nav?.kind, nav?.id]);
@@ -94,14 +97,15 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
   const usable = sessions.filter((s) => !open.has(s.sessionId) && match(s)), pinned = usable.filter((s) => s.pinned && !s.archived), old = usable.filter((s) => s.archived), groups = new Map<string, Session[]>();
   for (const s of usable) if (!s.pinned && !s.archived) groups.set(s.cwd ?? "", [...(groups.get(s.cwd ?? "") ?? []), s]);
   const waiting = runs.filter((r) => r.state === "waiting"), k = keyOf(view), liveRuns = runs.filter((r) => !r.archived && (!f || r.title.toLowerCase().includes(f)));
-  const label = (v: View) => v.kind === "new" ? "New chat" : v.kind === "run" ? runs.find((r) => r.id === v.id)?.title || "Chat" : (() => { const s = sessions.find((x) => x.sessionId === v.id); return s ? name(s) : "Chat"; })();
+  const label = (v: View) => v.kind === "new" ? "New chat" : v.kind === "friend" ? v.id === "friends" ? "Connect a friend" : friends.find((c) => c.id === v.id)?.title ?? "Friend's chat" : v.kind === "run" ? runs.find((r) => r.id === v.id)?.title || "Chat" : (() => { const s = sessions.find((x) => x.sessionId === v.id); return s ? name(s) : "Chat"; })();
   const item = (s: Session) => <button key={s.sessionId} className={k === s.sessionId ? "item on" : "item"} onClick={() => go({ kind: "chat", id: s.sessionId })}><i className={unread(s) ? "dot new" : "dot"} /><span title={`${name(s)}\n${when(s.lastModified)}`}>{name(s)}</span>{s.excluded && <small>Hidden</small>}{unread(s) && <span className="sr">New activity</span>}</button>;
-  const render = (v: View) => v.kind === "chat" ? <History key={v.id + (v.at ?? "")} live={live} s={sessions.find((s) => s.sessionId === v.id)} id={v.id} at={v.at} open={(id) => go({ kind: "run", id })} />
+  const render = (v: View) => v.kind === "friend" ? v.id === "friends" ? <ConnectFriend key="friends" live={live} sharing={false} /> : <FriendView key={v.id} live={live} id={v.id} chats={friends} /> : v.kind === "chat" ? <History key={v.id + (v.at ?? "")} live={live} s={sessions.find((s) => s.sessionId === v.id)} id={v.id} at={v.at} open={(id) => go({ kind: "run", id })} />
     : v.kind === "run" ? <RunView key={v.id} live={live} run={runs.find((r) => r.id === v.id)} id={v.id} /> : <NewChat key="new" live={live} open={(id) => go({ kind: "run", id })} />;
   return <UiCtx.Provider value={ui}><div className={`shell ${pane ? (pane === "files" ? "widepane" : "") : "nopane"}`}>
       <nav aria-label="Chats"><div className="list">
         <div className="brand"><img src="/icon.svg" alt="" width={20} height={20} />Claude Relay</div>
-        <button className="item switch" onClick={() => setDlg("where")}><i className={sh.s?.network || !live.conn.host ? "dot running" : "dot"} /><span>Share or join<small>{!live.conn.host ? `You're with ${hostName || "your friend"}` : sh.s?.network ? "Sharing is on" : sh.s ? "Sharing is off" : "On this PC"}</small></span></button>
+        {isHost && <div className="whose" role="tablist" aria-label="Whose Claude"><button role="tab" aria-selected={!theirs} onClick={() => { setTheirs(false); if (view.kind === "friend") go(tabs.filter((t) => t.kind !== "friend").at(-1) ?? { kind: "new" }); }}>My Claude</button><button role="tab" aria-selected={theirs} onClick={() => { setTheirs(true); if (view.kind !== "friend") go({ kind: "friend", id: friends.find((c) => c.live)?.id ?? "friends" }); }}>Friend's Claude{asked > 0 && <b>{asked}</b>}</button></div>}
+        {theirs && isHost ? <FriendList live={live} chats={friends} at={k} open={(id) => go({ kind: "friend", id })} /> : <><button className="item switch" onClick={() => setDlg("where")}><i className={sh.s?.network || !live.conn.host ? "dot running" : "dot"} /><span>Share or join<small>{!live.conn.host ? `You're with ${hostName || "your friend"}` : sh.s?.network ? "Sharing is on" : sh.s ? "Sharing is off" : "On this PC"}</small></span></button>
         <button className={k === "new" ? "item on" : "item"} onClick={() => go({ kind: "new" })}><i className="glyph">+</i><span>New chat</span></button>
         {isHost && <button className="item" onClick={() => setDlg("people")}><i className="glyph">&#9675;</i><span>Invite a friend</span>{pairs > 0 && <PendingDot live={live} mark={pairs + live.policy} />}</button>}
         <input type="search" aria-label="Search chats and messages" placeholder="Search chats and messages" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -110,7 +114,7 @@ function Shell({ live, prefs, setPrefs, swap, join, setup }: { live: Live; prefs
         {[...groups].map(([cwd, list]) => <section key={cwd}><h2 title={isHost ? cwd : undefined}>{folder(cwd)}</h2>{(f || all.has(cwd) ? list : list.slice(0, 5)).map(item)}{!f && list.length > 5 && <button className="item more" onClick={() => setAll((s) => { const n = new Set(s); if (!n.delete(cwd)) n.add(cwd); return n; })}>{all.has(cwd) ? "Show less" : `Show ${list.length - 5} more`}</button>}</section>)}
         {f.length > 1 && <section><h2>In messages</h2>{hits?.hits.map((h, i) => <button key={i} className="item hit" onClick={() => go({ kind: "chat", id: h.session, at: h.uuid })}><span>{label({ kind: "chat", id: h.session })}<small>{h.text}</small></span></button>)}<p className="muted cover">{!hits ? "Searching" : `${hits.hits.length ? "" : "No messages match. "}${hits.indexed < hits.total ? `Searched ${hits.indexed} of ${hits.total} chats so far. The rest are still being indexed.` : `Searched all ${hits.total} chats.`}`}</p></section>}
         {old.length > 0 && <section><button className="ghost" aria-expanded={arch} onClick={() => setArch(!arch)}>{arch ? "Hide" : "Show"} archived ({old.length})</button>{arch && old.map(item)}</section>}
-        {err && <p className="bad">{err}</p>}{!err && !sessions.length && online && <p className="muted cover">Loading chats</p>}{!f && <p className="muted cover">{cover}</p>}</div>
+        {err && <p className="bad">{err}</p>}{!err && !sessions.length && online && <p className="muted cover">Loading chats</p>}{!f && <p className="muted cover">{cover}</p>}</>}</div>
         <button className="me" onClick={() => setDlg("settings")} aria-label="Settings"><i style={{ background: live.me?.color }} /><span className="grow"><strong>{live.me?.name ?? "Connecting"}</strong><small className={`state ${live.status}`} role="status">{online ? (isHost ? "On this PC" : `With ${hostName || "your friend"}`) : live.status === "offline" ? `Offline since ${when(live.lastSync)}` : "Connecting"}</small></span><b aria-hidden>&#9881;</b></button>
       </nav>
       <div className="center"><Lost live={live} /><UpdateBar busy={runs.some((r) => ["running", "waiting"].includes(r.state))} /><div className="topbar">
@@ -246,7 +250,7 @@ function Lost({ live }: { live: Live }) {
 /** A chat that is open in the Claude app: its state, its permission requests and Stop. */
 function InClaude({ live, id }: { live: Live; id: string }) {
   const c = live.desk[id], { act, busy, note } = useAct(); if (!c) return null;
-  return <>{c.asks.map((q) => <div key={q.id} className="ask" role="group" aria-label="Permission request from Claude"><h3>Allow {q.tool}?</h3><Action name={q.tool} input={q.input} />{live.can("agent.approve") ? <div className="row"><button className="primary" disabled={busy} onClick={() => act(() => live.api("POST", "/api/desk/decide", { session: id, id: q.id, allow: true }))}>Allow once</button><button disabled={busy} onClick={() => act(() => live.api("POST", "/api/desk/decide", { session: id, id: q.id, allow: false }))}>Deny</button></div> : <p className="muted">Waiting for someone who can approve.</p>}</div>)}
+  return <>{c.asks.map((q) => live.can("agent.approve") && ["AskUserQuestion", "ExitPlanMode"].includes(q.tool) ? <Decide key={q.id} ask={q} answer={(allow, answers) => live.api("POST", "/api/desk/decide", { session: id, id: q.id, allow, answers })} /> : <div key={q.id} className="ask" role="group" aria-label="Permission request from Claude"><h3>Allow {q.tool}?</h3><Action name={q.tool} input={q.input} />{live.can("agent.approve") ? <div className="row"><button className="primary" disabled={busy} onClick={() => act(() => live.api("POST", "/api/desk/decide", { session: id, id: q.id, allow: true }))}>Allow once</button><button disabled={busy} onClick={() => act(() => live.api("POST", "/api/desk/decide", { session: id, id: q.id, allow: false }))}>Deny</button></div> : <p className="muted">Waiting for someone who can approve.</p>}</div>)}
     <div className="row inclaude"><i className={"dot " + (c.state === "busy" ? "running" : c.state === "waiting" ? "waiting" : "")} /><span className="muted">{c.state === "busy" ? "Claude is working in the Claude app" : c.state === "waiting" ? "Waiting for a decision in the Claude app" : "Open in the Claude app"}</span>{c.state !== "idle" && live.can("agent.stop") && <button className="ghost" disabled={busy || c.stopping} onClick={() => act(() => live.api("POST", "/api/desk/stop", { session: id }))}>{c.stopping ? "Stopping" : "Stop"}</button>}</div>{note}</>;
 }
 function History({ live, s, id, at, open }: { live: Live; s?: Session; id: string; at?: string; open: (id: string) => void }) {
@@ -273,7 +277,7 @@ function History({ live, s, id, at, open }: { live: Live; s?: Session; id: strin
         {host && s && <button className="ghost" onClick={() => live.api("POST", `/api/sessions/${id}/share`, { shared: s.excluded }).then(() => setNote(s.excluded ? "Shared with guests" : "Hidden from guests"), (e) => setErr(say(e)))}>{s.excluded ? "Share with guests" : "Hide from guests"}</button>}</Menu>{note && <span className="muted" role="status">{note}</span>}</div>
     <div className="scroll" ref={stick.ref} onScroll={stick.onScroll}><div ref={box}>{page && page.start > 0 && <button onClick={older}>Show older messages ({page.start} more)</button>}{!page && !err && <p className="muted">Loading chat</p>}<Transcript entries={entries} live={live} sid={id} at={at && "m" + at} busy={live.desk[id]?.state === "busy"} /></div></div>
     {!latest && page && <button className="jump" onClick={() => { setPage(null); setLatest(true); }}>Go to the latest messages</button>}{err && <p className="bad" role="alert">{err}</p>}<div className="inwrap"><InClaude live={live} id={id} /></div>
-    <Composer top={stick} live={live} id={`chat-${id}`} extra={host ? "Sending continues a copy in Relay. The original isn't changed." : open_ ? "The host sees this draft in the Claude app and can send it there." : undefined} send={async (w) => { const r = await live.cmd("start", { resume: id, ...w }); open(r.result.runId); }} /></>;
+    {!host && live.desk[id]?.canSend && live.can("collab") ? <SendBox id={id} to="Claude" send={(text) => live.api("POST", "/api/desk/send", { session: id, text })} /> : <Composer top={stick} live={live} id={`chat-${id}`} extra={host ? "Sending continues a copy in Relay. The original isn't changed." : open_ ? "The host sees this draft in the Claude app and can send it there." : undefined} send={async (w) => { const r = await live.cmd("start", { resume: id, ...w }); open(r.result.runId); }} />}</>;
 }
 
 // --- side panes ------------------------------------------------------------------------------
