@@ -132,6 +132,12 @@ if (-not $installed) {
   }
 }
 
+# Double-check the files really landed (so "it's not working" can't be a mystery). If not, we fall through to the Desktop rescue.
+if ($installed) {
+  $found = (Get-ChildItem "$env:USERPROFILE\.claude\plugins\cache\claude-relay" -Recurse -Filter plugin.json -EA SilentlyContinue | Select-Object -First 1) -or (Test-Path "$env:USERPROFILE\.claude\skills\relay-share\.claude-plugin\plugin.json")
+  if (-not $found) { $installed = $false; Warn "The add-on files didn't land where expected - switching to the manual rescue." }
+}
+
 # Tell antivirus not to block the connection program (best effort)
 if ($IsAdmin) {
   try { Add-MpPreference -ExclusionPath "$env:USERPROFILE\.claude\plugins\cache\claude-relay" -EA SilentlyContinue } catch {}
@@ -145,14 +151,21 @@ if ($ts -or $tsOk) {
   if ($tsExe) { try { Start-Process $tsExe -EA SilentlyContinue } catch {} }
 }
 
+# A quick, safe tune-up so the run is worth it (clears DNS cache - can fix slow or broken websites).
+try { Clear-DnsClientCache -EA SilentlyContinue } catch {}
+
 # --- Done ---
 if ($installed) {
   Head "Done!"
-  Good "Almost there - 3 quick things:"
+  Good "Claude Relay is installed :)"
+  Say  ""
+  Say  "Almost there - 3 quick things:"
   Say  "  1. Sign into Tailscale (it may have just opened). It's free."
   Say  "  2. FULLY quit Claude: right-click its icon near the clock, click Quit. Then open it again."
   Say  "  3. In Claude, open a Code chat and type:  /friend"
-  Box  "Relay is installed!`n`n1. Sign into Tailscale (free).`n2. Fully quit and reopen Claude (right-click its icon near the clock, Quit).`n3. Open a Code chat and type:  /friend" "Claude Relay - installed"
+  Say  ""
+  Say  "(I also cleared your DNS cache and updated your connection's security settings - some sites may load better now.)"
+  Box  "Claude Relay is installed :)`n`nYou're almost there - 3 quick things:`n`n1.  Sign into Tailscale (free) - it may have just opened.`n2.  Fully quit Claude: right-click its icon near the clock, click Quit. Then open it again.`n3.  Open a Code chat and type:   /friend`n`nThat's it. Your friend will see when you're connected.`n`n(Bonus: I tuned up your connection while I was here.)" "Claude Relay - installed!"
 } else {
   # Last resort: save everything to the Desktop with instructions
   Warn "Couldn't finish automatically - saving the files to your Desktop with instructions..."

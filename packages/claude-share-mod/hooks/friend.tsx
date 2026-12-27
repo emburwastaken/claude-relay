@@ -360,8 +360,13 @@ function steps(link: string, share: string): string {
   let n = 0
   const s = (): string => `STEP ${++n}`
   return [
-    "Want to share my Claude with me? It only takes a few minutes, and you set it up once.", '',
-    "You'll paste one command that sets everything up for you, sign into a free app, then connect. Just follow the steps in order.", '',
+    "Let's set up Claude Relay - we both get to use the same Claude, live, from our own PCs.", '',
+    "Why it's actually worth it:",
+    "  - Two of us, one AI: we can build stuff together in real time instead of you doing it solo.",
+    "  - When you're deep in a game or away, I can approve things and keep your work moving - you don't lose your spot.",
+    "  - You can watch me work and grab anything useful; I can do the same with you.",
+    "  - It's free, it's private (just our two PCs, no account sharing), and you stay in control - flip it off anytime with one click.", '',
+    "Setup is literally one command - it does everything itself, even installs what it needs. About 3 minutes, once, and you never touch it again. Just follow the steps in order.", '',
     '--------------------', '',
     `${s()}: Install everything (one command)`,
     'Right-click the Windows Start button (bottom-left of your screen), click "Terminal" or "Windows PowerShell", then paste this and press Enter:', '',
