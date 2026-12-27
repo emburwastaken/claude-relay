@@ -233,6 +233,15 @@ test('with several chats, a needs-me filter and per-chat follow appear', async (
   await ui.unmount()
 })
 
+test('settings expose auto-approve reads and a per-chat notification level', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'p-autoreads' })).toBeDefined()
+  expect(await ui.find({ key: 'p-level' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)

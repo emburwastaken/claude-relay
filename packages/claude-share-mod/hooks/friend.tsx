@@ -17,6 +17,8 @@ const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtoc
 const DNSFIX = "Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin'} | % { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') }; Clear-DnsClientCache; Write-Host 'Done. Now try opening github.com in your browser.'"
 // The Relay mark — the same icon the desktop app used. Drawn as a small logo at the top of the panel on surfaces that can show SVG.
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="58" fill="#cf6646"/><g transform="translate(7 5)"><path d="M116.8 117.4L130.6 190.2L118.1 195.0L108.9 118.5ZM112.7 119.2L84.9 176.9L73.8 174.3L105.7 115.4ZM108.7 118.4L47.7 156.8L38.2 146.0L104.8 111.4ZM105.6 115.4L39.7 110.9L37.9 99.7L106.5 107.4ZM104.8 111.3L45.1 67.5L51.0 55.5L109.9 105.1ZM106.3 107.5L82.5 43.8L93.0 37.2L114.0 105.1ZM109.8 105.1L127.4 31.1L140.7 31.8L117.5 107.3ZM113.8 105.0L161.2 59.0L170.7 65.2L119.1 111.0ZM117.3 107.1L187.9 92.4L192.9 104.8L118.6 115.0Z" fill="#fffaf3" stroke="#fffaf3" stroke-width="7" stroke-linejoin="round"/><path d="M130 130l24 82 18-34 36-14Z" fill="#fffaf3" stroke="#fffaf3" stroke-width="10" stroke-linejoin="round"/></g></svg>'
+// Read-only tools that auto-approve can safely allow (no writes, no commands).
+const SAFE_READS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead'])
 // Short per-tab tips shown by the "?" button, so people aren't lost.
 const TIPS: Record<Friend['tab'], string[]> = {
   chat: ['Type at the bottom to message their Claude.', 'When Claude needs an OK, Approve/Deny buttons appear here.', 'Click a message for reactions, reply, pin and copy.', '"↓ Latest" jumps to the newest message.'],
@@ -178,6 +180,9 @@ async function alert($: $, title: string, text: string, kind: 'ask' | 'done' | '
   if (p.isQuiet) return
   if (chatId && p.muted.includes(chatId)) return
   if (p.following && chatId && chatId !== p.following) return
+  const lvl = chatId ? (p.level[chatId] ?? 'all') : 'all'
+  if (lvl === 'none') return
+  if (lvl === 'asks' && kind !== 'ask') return
   if (p.hasAlerts) {
     await $.ui.notify(text, { title, key: `friend-${kind}` }).catch(() => undefined)
     void $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '[void][System.Reflection.Assembly]::LoadWithPartialName("Microsoft.VisualBasic"); [Microsoft.VisualBasic.Interaction]::AppActivate((Get-Process -Id $PID).MainWindowTitle)'], { timeoutMs: 3000 }).catch(() => undefined)
@@ -318,6 +323,7 @@ export async function look($: $): Promise<void> {
       const name = nameOf(c, await read($, prefs))
       for (const a of c.asks) if (!live.asked.has(a.id)) {
         live.asked.add(a.id)
+        if ((await read($, prefs)).autoReads && !a.risk && a.questions.length === 0 && SAFE_READS.has(a.tool)) { await answer($, c, a, true); continue }
         await alert($, `${c.friend}'s Claude needs an answer`, `${a.tool} in ${name}`, 'ask', c.id)
       }
       const before = live.busy.get(c.id)
@@ -716,6 +722,7 @@ export function friend(on: On): void {
           <Button key="needsme" label={now.onlyAsks ? 'Show all chats' : 'Only ones needing me'} variant={now.onlyAsks ? 'primary' : undefined} onPress={() => void set($, { onlyAsks: !now.onlyAsks })} />
           {unreadCount > 0 && <Button key="readall" label={`Mark ${unreadCount} read`} onPress={() => void setPrefs($, { read: { ...p.read, ...Object.fromEntries(now.chats.map(c => [c.id, c.rev])) } })} />}
         </Box>}
+        {now.tab !== 'more' && now.chats.reduce((s, c) => s + (c.id === now.at ? 0 : c.asks.length), 0) > 0 && <Text color="warning">{now.chats.reduce((s, c) => s + (c.id === now.at ? 0 : c.asks.length), 0)} request{now.chats.reduce((s, c) => s + (c.id === now.at ? 0 : c.asks.length), 0) > 1 ? 's' : ''} waiting in your other chats.</Text>}
         {now.tab !== 'more' && options.length > 0 && <Select key="chat" label="Chat" options={options} value={now.at} onSelect={async id => { const newest = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; if (now.at && newest) await setPrefs($, { seen: { ...p.seen, [now.at]: newest } }); live.readKey = ''; live.quote = ''; await set($, { at: id, lines: null, note: '', chosen: '', find: '', files: null, chatFind: '' }); await look($) }} />}
         {now.tab !== 'more' && now.chatFind !== '' && options.length === 0 && <Text dimColor>No chat matches "{now.chatFind}". Clear the search to see all.</Text>}
         <Text dimColor>
@@ -777,7 +784,7 @@ export function friend(on: On): void {
               {onOff('p-errors', 'When Claude hits an error', p.hasErrors, () => setPrefs($, { hasErrors: !p.hasErrors }))}
               {onOff('p-quiet', 'Do not disturb', p.isQuiet, () => setPrefs($, { isQuiet: !p.isQuiet }))}
               <Text dimColor>Do not disturb silences all Windows notifications and sounds. Toasts in Claude still show.</Text>
-              {now.at !== '' && <Button key="p-mute" label={p.muted.includes(now.at) ? 'Unmute this chat' : 'Mute this chat'} onPress={() => void setPrefs($, { muted: p.muted.includes(now.at) ? p.muted.filter(x => x !== now.at) : [...p.muted, now.at].slice(-200) })} />}
+              {now.at !== '' && <Select key="p-level" label="Notifications for this chat" value={p.level[now.at] ?? (p.muted.includes(now.at) ? 'none' : 'all')} options={[{ value: 'all', label: 'Everything' }, { value: 'asks', label: 'Only when it needs an answer' }, { value: 'none', label: 'Nothing' }]} onSelect={v => void setPrefs($, { level: { ...p.level, [now.at]: v }, muted: p.muted.filter(x => x !== now.at) })} />}
               {now.at !== '' && <Button key="p-follow" label={p.following === now.at ? 'Alerting only this chat ✓' : 'Only alert me about this chat'} variant={p.following === now.at ? 'primary' : undefined} onPress={() => void setPrefs($, { following: p.following === now.at ? '' : now.at })} />}
               {p.following !== '' && p.following !== now.at && <Text dimColor size="footnote">You're only being alerted about one chat right now. Open it and turn this off to hear about all of them.</Text>}
               <Button key="p-test" label="Send a test" onPress={() => void alert($, 'Test', 'This is what it looks like.', 'ask')} />
@@ -790,6 +797,8 @@ export function friend(on: On): void {
             <Box flexDirection="column" gap="sm">
               <Text weight="semibold">Chat view</Text>
               {onOff('p-commands', "Show Claude's steps", p.hasCommands, () => setPrefs($, { hasCommands: !p.hasCommands }))}
+              {onOff('p-autoreads', 'Auto-approve safe reads (Read, Grep, Glob)', p.autoReads, () => setPrefs($, { autoReads: !p.autoReads }))}
+              <Text dimColor>Auto-approve only covers read-only steps. Edits, commands and anything risky still wait for you.</Text>
               {onOff('p-cursors', 'Live cursors', p.hasCursors, () => setPrefs($, { hasCursors: !p.hasCursors }))}
               {onOff('p-compact', 'Compact view', p.isCompact, () => setPrefs($, { isCompact: !p.isCompact }))}
               {onOff('p-motion', 'Reduce motion', p.reduceMotion, () => setPrefs($, { reduceMotion: !p.reduceMotion }))}
@@ -849,7 +858,7 @@ export function friend(on: On): void {
             {(() => { const last = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; return last ? <Text dimColor size="footnote">Last message {timeOf(last, time)}</Text> : null })()}
             {limits.length > 0 && !p.isCompact && <Box gap="md" flexWrap="wrap">{limits.map(l => <Progress key={`lim-${l.kind}`} label={l.kind === 'five_hour' ? '5h' : l.kind === 'seven_day' ? 'Week' : l.kind} value={l.used} max={100} valueText={`${l.used}%`} />)}</Box>}
             {limits.some(l => l.used >= 80) && <Text color="warning" size="footnote">{limits.find(l => l.used >= 80)!.kind === 'seven_day' ? 'Weekly' : 'Hourly'} limit nearly full ({limits.find(l => l.used >= 80)!.used}%). Messages may stop going through soon.</Text>}
-            {(now.queue?.length ?? 0) > 0 && <Text color="warning">{now.queue!.length} message{now.queue!.length > 1 ? 's' : ''} queued (waiting for connection)</Text>}
+            {(now.queue?.length ?? 0) > 0 && <Box gap="sm" alignItems="center"><Text color="warning">{now.queue!.length} message{now.queue!.length > 1 ? 's' : ''} queued (waiting for connection)</Text><Button key="retry" label="Try sending now" onPress={() => void flushQueue($)} /></Box>}
             {(now.lines?.length ?? 0) > 12 && <Box gap="sm" alignItems="center">
               <Input key="find" placeholder="Search in this chat" submitLabel="find" value={now.find} onSubmit={text => void set($, { find: text.trim() })} />
               <Button key="jump" label="↓ Latest" onPress={() => void $.ui.scroll({ in: PANE, to: 'end' }).catch(() => undefined)} />
@@ -895,6 +904,7 @@ export function friend(on: On): void {
             {chat?.asks.map(a => (
               <Box flexDirection="column" gap="sm" borderStyle="round" borderColor={a.risk ? 'error' : 'warning'} padding="sm">
                 {a.questions.length === 0 && <Text weight="semibold">{a.tool === 'ExitPlanMode' ? 'Approve this plan?' : `Allow ${a.tool} on ${who}'s PC?`}</Text>}
+                {(info?.folder || info?.branch) && <Text dimColor size="footnote">{[info?.folder, info?.branch && `branch ${info.branch}`].filter(Boolean).join('  ·  ')}</Text>}
                 {a.risk !== '' && <Text color="error">Careful. {a.risk}</Text>}
                 {a.tool === 'Edit' && a.diff && <Text dimColor size="footnote">{a.diff.split('\n').filter(l => l.startsWith('-')).length} lines removed, {a.diff.split('\n').filter(l => l.startsWith('+')).length} added</Text>}
                 {a.why !== '' && <Text>Claude says: {a.why}</Text>}
