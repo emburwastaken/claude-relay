@@ -278,6 +278,15 @@ test('the connected view shows a presence line for the friend', async ($, on) =>
   await ui.unmount()
 })
 
+test('data-saver controls appear in settings', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'p-noimg' })).toBeDefined()
+  expect(await ui.find({ key: 'p-sync' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)

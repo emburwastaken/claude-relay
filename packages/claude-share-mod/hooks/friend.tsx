@@ -38,7 +38,7 @@ const view = atom({ plugin: 'relay-share', key: 'view' } as const, null, { shape
 const MODELS = [['', 'Change model'], ['default', 'Default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']] as const
 const EFFORT = ['', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
-const live = { isOpen: false, isStarting: false, isLooking: false, token: '', startedAt: 0, pastAt: 0, readKey: '', asked: new Set<string>(), share: '', room: 0, device: '', point: null as Point, busy: new Map<string, string>(), up: new Map<string, boolean>(), said: new Set<string>(), isRoomLoaded: false, quote: '', isUp: false, unblocked: false }
+const live = { isOpen: false, isStarting: false, isLooking: false, token: '', startedAt: 0, pastAt: 0, readKey: '', asked: new Set<string>(), share: '', room: 0, device: '', point: null as Point, busy: new Map<string, string>(), up: new Map<string, boolean>(), said: new Set<string>(), isRoomLoaded: false, quote: '', isUp: false, unblocked: false, lastLook: 0 }
 
 async function set($: $, next: Partial<Friend>): Promise<void> {
   await update($, state, is => ({ ...is, ...next }))
@@ -307,6 +307,8 @@ async function lookForUpdate($: $): Promise<void> {
 /** Keeps the panel up to date. Does nothing until this person has chosen to connect to a friend. */
 export async function look($: $): Promise<void> {
   if (live.isLooking || !(await $.store.get('friend'))) return
+  const gap = (((await $.store.get('prefs')) as Partial<Prefs> | undefined)?.syncSecs ?? 2) * 1000
+  if (gap > 2500) { const t = Date.now(); if (live.lastLook && t - live.lastLook < gap) return; live.lastLook = t }
   const saved = (await $.store.get('prefs')) as Partial<Prefs> | undefined
   if (saved && JSON.stringify({ ...PREFS, ...saved }) !== JSON.stringify(await read($, prefs))) await update($, prefs, () => ({ ...PREFS, ...saved }))
   live.isLooking = true
@@ -810,7 +812,9 @@ export function friend(on: On): void {
               {onOff('p-cursors', 'Live cursors', p.hasCursors, () => setPrefs($, { hasCursors: !p.hasCursors }))}
               {onOff('p-compact', 'Compact view', p.isCompact, () => setPrefs($, { isCompact: !p.isCompact }))}
               {onOff('p-motion', 'Reduce motion', p.reduceMotion, () => setPrefs($, { reduceMotion: !p.reduceMotion }))}
-              <Text dimColor>Compact hides rate limit bars and long details to save space. Reduce motion turns off live cursor animations and effects.</Text>
+              {onOff('p-noimg', "Data saver: don't load pictures", p.hideImages, () => setPrefs($, { hideImages: !p.hideImages }))}
+              <Select key="p-sync" label="How often to refresh" value={String(p.syncSecs)} options={[{ value: '2', label: 'Live (most data)' }, { value: '6', label: 'Balanced' }, { value: '15', label: 'Data saver (slowest)' }]} onSelect={v => void setPrefs($, { syncSecs: Number(v) })} />
+              <Text dimColor>Compact hides rate limit bars and long details. Reduce motion turns off cursor animations. Refreshing less often, and not loading pictures, use less data.</Text>
               {now.at !== '' && <Input key="rename" label="Name for this chat" placeholder="Only you see it" submitLabel="save" value={p.names[now.at] ?? ''} onSubmit={text => { const names = { ...p.names }; if (text.trim()) names[now.at] = text.trim().slice(0, 80); else delete names[now.at]; void setPrefs($, { names }) }} />}
               {now.at !== '' && <Box gap="sm" flexWrap="wrap">
                 <Button key="star" label={isStar(now.at) ? 'Remove star' : 'Star this chat'} onPress={() => void setPrefs($, { stars: isStar(now.at) ? p.stars.filter(x => x !== now.at) : [...p.stars, now.at].slice(-200) })} />
@@ -894,7 +898,7 @@ export function friend(on: On): void {
               <Box key={`msg-${n}`} flexDirection="column" gap="xs">
                 <Box {...(l.who === 'person' ? { backgroundColor: 'userMessageBackground', padding: 'sm' as const } : {})}>
                   {l.ts && <Text dimColor size="footnote">{timeOf(l.ts, time)}{mins >= 2 ? `  ·  ~${mins} min read` : ''}</Text>}
-                  {l.png ? <Image source={{ png: l.png }} columns={Math.min(40, e.props.bodyColumns - 6)} rows={14} alt="shared image" /> : useMd ? <Markdown text={shown} /> : <Text>{shown}</Text>}
+                  {l.png ? (p.hideImages ? <Text dimColor>[picture — turn off Data saver to see it]</Text> : <Image source={{ png: l.png }} columns={Math.min(40, e.props.bodyColumns - 6)} rows={14} alt="shared image" />) : useMd ? <Markdown text={shown} /> : <Text>{shown}</Text>}
                   {p.hasCursors && !p.reduceMotion && l.k !== '' && canWrite && <Box position="absolute" top={0} left={0} width="100%" height="100%"><Client key={`t-${n}`} module="./track.tsx" props={{ k: l.k }} width="100%" height="100%" /></Box>}
                   {isOnePointed(l.k) && <Box position="absolute" top={0} left={Math.round((them!.point!.x) * Math.max(0, e.props.bodyColumns - who.length - 8))}><Client key={`c-${n}`} module="./cursor.tsx" props={{ name: who, color: chat?.friend ? '#2f7f86' : '#777777' }} /></Box>}
                 </Box>
