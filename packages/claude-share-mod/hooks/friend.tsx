@@ -12,8 +12,8 @@ type $ = EngineInterface
 export const PANE = 'friend'
 const PORT = 47821
 const URL = `http://127.0.0.1:${PORT}`
-const ADDON = 'https://github.com/emburwastaken/claude-relay/raw/main/addon/relay-share.zip'
 const TAILSCALE = 'https://tailscale.com/download'
+const INSTALL = "irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex"
 const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0 }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
 const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })
@@ -357,18 +357,28 @@ export async function look($: $): Promise<void> {
 
 function steps(link: string, share: string): string {
   let n = 0
-  const s = (): string => `${++n}.`
+  const s = (): string => `STEP ${++n}`
   return [
-    'Let me use your Claude Code with you! It takes about 5 minutes, and you only set it up once.', '',
-    `${s()} Install Tailscale and sign in. It's free: ${TAILSCALE}`, '   Why: it makes a private link between our two PCs.', '',
-    ...(share ? [`${s()} Open this and click Accept: ${share}`, '   Why: it lets your PC find mine.', ''] : []),
-    `${s()} In the Claude app, click Code, start a new chat, and paste this:`, '',
-    `Please install a Claude Code add-on from my friend. Download ${ADDON}, show me what's in it, and put its relay-share folder in the .claude\\skills folder in my user folder.`, '',
-    `${s()} Start another new chat and paste this:`, '', `/friend ${link}`, '',
-    `${s()} Click "Allow everything", then tell me the number you see.`, '',
-    "What you're allowing: I can see your Claude Code chats, send messages, approve what Claude does, and open files in your projects. So I can approve commands while you're away. You can turn it off any time with the buttons above your message box.", '',
-    `If Claude doesn't know /friend: update Claude, quit it from its icon near the clock, open it again, and repeat step ${n - 1}.`,
-    'The /friend line works once, for one hour. If it runs out, ask me for a new one.',
+    "Want to share my Claude with me? It takes about 5 minutes, and you only set it up once.", '',
+    "We'll link our two PCs privately with a free app called Tailscale, then you add a small Claude add-on. Just follow the steps in order.", '',
+    '--------------------', '',
+    `${s()}: Install Tailscale`,
+    `Get it here and sign in (it's free): ${TAILSCALE}`,
+    'This is the private link between our two PCs.', '',
+    ...(share ? [`${s()}: Accept my link`, `Open this and click Accept: ${share}`, 'This lets your PC connect to mine.', ''] : []),
+    `${s()}: Install the add-on`,
+    'Right-click the Windows Start button (bottom-left of your screen), click "Terminal" or "Windows PowerShell", then paste this and press Enter:', '',
+    INSTALL, '',
+    'When it says "Done!", fully quit Claude (right-click its icon near the clock, click Quit) and open it again.', '',
+    `${s()}: Connect to me`,
+    'In Claude, click Code, start a chat, and paste this line:', '',
+    `/friend ${link}`, '',
+    `${s()}: Turn it on`,
+    'Click "Allow everything", then tell me the number you see so I can check it matches mine.', '',
+    '--------------------', '',
+    "What this lets me do: see your Claude chats, send messages, approve what Claude does, and open files in your projects — so I can help or approve things while you're away. You can turn it off any time with the buttons above your message box.", '',
+    "If /friend isn't a command: make sure you FULLY quit and reopened Claude (not just a new chat).",
+    'The /friend line above works once and lasts one hour. If it stops working, ask me for a new one.',
   ].join('\n')
 }
 
@@ -654,7 +664,7 @@ export function friend(on: On): void {
         {now.update !== '' && (
           <Box gap="sm" alignItems="center" justifyContent="space-between">
             <Text>Version {now.update} is ready.</Text>
-            <Button key="update" label="Copy the update message" onPress={async e2 => { await $.ui.copy({ text: `Please update my Claude Code add-on. Download ${ADDON}, show me what's in it, and replace the relay-share folder in the .claude\\skills folder in my user folder with the one inside.`, surface: e2.surface }); $.ui.toast('Copied. Paste it in a new Claude Code chat.') }} />
+            <Button key="update" label="Copy the update command" onPress={async e2 => { await $.ui.copy({ text: INSTALL, surface: e2.surface }); $.ui.toast('Copied. Paste it into PowerShell, then fully restart Claude.') }} />
           </Box>
         )}
         {tabs([['chat', 'Chat'], ['together', 'Together'], ['files', 'Files'], ['more', 'More']])}
