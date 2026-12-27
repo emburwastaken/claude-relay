@@ -753,10 +753,12 @@ export function friend(on: On): void {
                   <Button key="f-history" label="History" variant={now.files?.kind === 'history' ? 'primary' : undefined} onPress={() => void openFiles($, 'history')} />
                 </Box>
                 <Input key="f-find" placeholder="Find a file by name" submitLabel="find" value={now.files?.kind === 'find' ? now.files.path : ''} onSubmit={text => void (text.trim() && openFiles($, 'find', text.trim()))} />
+                <Input key="f-grep" placeholder="Search inside files for text" submitLabel="search" value={now.files?.kind === 'grep' ? now.files.path : ''} onSubmit={text => void (text.trim() && openFiles($, 'grep', text.trim()))} />
                 <Input key="f-send" placeholder="Send a file: paste its path from your PC" submitLabel="send" value="" onSubmit={text => void sendFile($, text)} />
               </Box>
             )}
-            {now.files && now.files.path !== '' && now.files.kind !== 'find' && (
+            {now.files?.kind === 'grep' && <Text dimColor>{now.files.list.length ? `Found "${now.files.path}" in ${now.files.list.length} place${now.files.list.length > 1 ? 's' : ''}. Tap one to open the file.` : `No matches for "${now.files.path}".`}</Text>}
+            {now.files && now.files.path !== '' && now.files.kind !== 'find' && now.files.kind !== 'grep' && (
               <Box gap="sm" alignItems="center" flexWrap="wrap">
                 <Text weight="semibold">{now.files.path}</Text>
                 <Button key="f-up" label="Up" onPress={() => void openFiles($, 'folder', now.files!.path.split('/').slice(0, -1).join('/'))} />
@@ -856,6 +858,7 @@ export function friend(on: On): void {
           <Box flexDirection="column" gap="md">
             {facts !== '' && <Text dimColor size="footnote">{facts}</Text>}
             {(() => { const last = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; return last ? <Text dimColor size="footnote">Last message {timeOf(last, time)}</Text> : null })()}
+            {(() => { const files = [...new Set((now.lines ?? []).filter(l => l.who === 'tool').map(l => /^(?:Edit|Write|MultiEdit|NotebookEdit|Update) (.+)$/.exec(l.text)?.[1]).filter(Boolean).map(p => p!.split(/[\\/]/).pop()!))].slice(0, 10); return files.length ? <Text dimColor size="footnote">✎ Edited here: {files.join(', ')}</Text> : null })()}
             {limits.length > 0 && !p.isCompact && <Box gap="md" flexWrap="wrap">{limits.map(l => <Progress key={`lim-${l.kind}`} label={l.kind === 'five_hour' ? '5h' : l.kind === 'seven_day' ? 'Week' : l.kind} value={l.used} max={100} valueText={`${l.used}%`} />)}</Box>}
             {limits.some(l => l.used >= 80) && <Text color="warning" size="footnote">{limits.find(l => l.used >= 80)!.kind === 'seven_day' ? 'Weekly' : 'Hourly'} limit nearly full ({limits.find(l => l.used >= 80)!.used}%). Messages may stop going through soon.</Text>}
             {(now.queue?.length ?? 0) > 0 && <Box gap="sm" alignItems="center"><Text color="warning">{now.queue!.length} message{now.queue!.length > 1 ? 's' : ''} queued (waiting for connection)</Text><Button key="retry" label="Try sending now" onPress={() => void flushQueue($)} /></Box>}

@@ -250,6 +250,18 @@ test('a chosen message can be added to the shared to-do list', async ($, on) => 
   await ui.unmount()
 })
 
+test('files tab offers search-inside-files, and the chat shows edited files', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ tab: 'files' }) }
+  engine(on, state, [])
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'f-grep' })).toBeDefined()
+  await ui.unmount()
+  state.friend = friend({ lines: [{ who: 'tool', text: 'Edit src/app.ts', k: '' }, { who: 'claude', text: 'done', k: 'k9' }] }) as any
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Edited here: app\.ts/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)

@@ -65,6 +65,20 @@ export async function lookUp($: $, want: any): Promise<unknown> {
     const q = String(want.text ?? '').toLowerCase()
     return { list: (await git($, ['ls-files', '--cached', '--others', '--exclude-standard'])).split('\n').filter(p => p.toLowerCase().includes(q) && !isSecretFile(p)).slice(0, 80).map(p => ({ name: p, path: p })) }
   }
+  if (want?.kind === 'grep') {
+    const q = String(want.text ?? '').trim()
+    if (q.length < 2) return { list: [] }
+    const raw = await git($, ['grep', '-n', '-I', '-F', '-i', '-e', q]).catch(() => '')
+    const safe = await hide($, raw)
+    const list: { name: string; path: string; note?: string }[] = []
+    for (const r of safe.split('\n')) {
+      const m = /^([^:]+):(\d+):(.*)$/.exec(r)
+      if (!m || isSecretFile(m[1]!)) continue
+      list.push({ name: `${m[1]}:${m[2]}`, path: m[1]!, note: m[3]!.trim().slice(0, 100) })
+      if (list.length >= 80) break
+    }
+    return { list }
+  }
   if (want?.kind === 'diff') {
     if (isSecretFile(path) || /^([\\/]|[a-z]:)/i.test(path) || path.split(/[\\/]/).includes('..')) return NO
     const text = await git($, ['diff', 'HEAD', '--', path])
