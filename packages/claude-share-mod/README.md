@@ -9,16 +9,23 @@ It all happens inside the Claude app on Windows. There's no other app to learn.
 - **The Claude app**, up to date, on Windows.
 - **Tailscale**, a free app that makes a private link between your two PCs. Without it, the PCs can't find each other. Get it at https://tailscale.com/download and sign in.
 
-## Step 1: Add it to Claude (both of you)
+## Step 1: Install it (both of you)
 
-1. Open the Claude app and click **Code**.
-2. Start a new chat and paste this:
+Right-click the **Start button**, click **Terminal** or **Windows PowerShell**, then paste this one command and press Enter:
 
-   > Please install a Claude Code add-on for me. Download https://github.com/emburwastaken/claude-relay/raw/main/addon/relay-share.zip, show me what's in it, and put its relay-share folder in the .claude\skills folder in my user folder.
+```powershell
+$c=(Get-Command claude -EA SilentlyContinue).Source; if(-not $c){$c=(Get-ChildItem "$env:LOCALAPPDATA\Claude-Data" -Recurse -Filter claude.exe -EA SilentlyContinue|Sort-Object LastWriteTime -Descending|Select-Object -First 1).FullName}; if(-not $c){Write-Host 'Claude Code not found - install it from claude.ai/code first';return}; & $c plugin install relay-share --marketplace emburwastaken/claude-relay -y; try{Add-MpPreference -ExclusionPath "$env:USERPROFILE\.claude\plugins\cache\claude-relay" -EA Stop}catch{}; Write-Host 'Done! Fully restart Claude Code, then type /friend'
+```
 
-3. When Claude is done, start **another new chat** and type `/friend`.
+This installs both the add-on and the small program that runs the connection.
 
-A panel opens beside the chat. If Claude doesn't know `/friend`, quit Claude from its icon near the clock, open it again and try once more.
+When it says **Done!**, fully quit the Claude app (right-click its icon near the clock → Quit) and open it again. Then start a chat and type `/friend`.
+
+You can also run it as a single step inside Claude Code 2.1.275 or later:
+
+```
+/plugin install relay-share --marketplace emburwastaken/claude-relay
+```
 
 ## Step 2: Connect
 
