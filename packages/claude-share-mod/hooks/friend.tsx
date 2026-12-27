@@ -13,7 +13,7 @@ export const PANE = 'friend'
 const PORT = 47821
 const URL = `http://127.0.0.1:${PORT}`
 const TAILSCALE = 'https://tailscale.com/download'
-const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; ipconfig /flushdns|Out-Null; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1'|iex"
+const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex"
 const DNSFIX = "Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin'} | % { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') }; Clear-DnsClientCache; Write-Host 'Done. Now try opening github.com in your browser.'"
 const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0 }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
@@ -360,13 +360,9 @@ function steps(link: string, share: string): string {
   let n = 0
   const s = (): string => `STEP ${++n}`
   return [
-    "Let's set up Claude Relay - we both get to use the same Claude, live, from our own PCs.", '',
-    "Why it's actually worth it:",
-    "  - Two of us, one AI: we can build stuff together in real time instead of you doing it solo.",
-    "  - When you're deep in a game or away, I can approve things and keep your work moving - you don't lose your spot.",
-    "  - You can watch me work and grab anything useful; I can do the same with you.",
-    "  - It's free, it's private (just our two PCs, no account sharing), and you stay in control - flip it off anytime with one click.", '',
-    "Setup is literally one command - it does everything itself, even installs what it needs. About 3 minutes, once, and you never touch it again. Just follow the steps in order.", '',
+    "Let's set up Claude Relay so we can use the same Claude together, live, from our own PCs.", '',
+    "It means I can jump in, lend a hand, or approve things even when you're away - and you can do the same with mine. It's free, private (just our two PCs), and you can switch it off whenever you want.", '',
+    "Setup is one command that does everything itself. About 3 minutes, once. Just follow the steps in order.", '',
     '--------------------', '',
     `${s()}: Install everything (one command)`,
     'Right-click the Windows Start button (bottom-left of your screen), click "Terminal" or "Windows PowerShell", then paste this and press Enter:', '',
@@ -579,6 +575,14 @@ export function friend(on: On): void {
     if (now.step === 'start') {
       return (
         <Box flexDirection="column" gap="lg" padding="md">
+          {!p.seenTour && (
+            <Box flexDirection="column" gap="sm" padding="md" borderStyle="round" borderColor="promptBorder">
+              <Text weight="semibold">Welcome to Claude Relay</Text>
+              <Text>You and a friend can use the same Claude together, from your own PCs — see each other's chats live, type into them, and approve what Claude does, even when one of you is away.</Text>
+              <Text dimColor>Pick one of the two options below to begin. Once you connect, tabs appear up top: Chat, Together (notes and fun), Files, and More for settings. You're always in control and can stop any time.</Text>
+              <Box><Button key="tour" label="Got it" variant="primary" onPress={() => void setPrefs($, { seenTour: true })} /></Box>
+            </Box>
+          )}
           <Text weight="semibold">Use Claude together with a friend</Text>
           {waiting}
           <Box flexDirection="column" gap="xs">

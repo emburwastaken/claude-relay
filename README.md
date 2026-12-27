@@ -2,17 +2,11 @@
 
 **Use Claude Code together with a friend — from two different PCs.**
 
-One of you hosts. The other sees every Claude chat live and can type into it, approve what Claude does, change the model, and browse files — all inside the Claude app, as if it were your own. Perfect for pair-programming, or for approving things while your friend is away from their PC.
+One of you hosts. The other sees every Claude chat live and can type into it, approve what Claude does, change the model, and browse files — all inside the Claude app, as if it were your own.
+
+It's built for real pair-programming and for keeping work moving when one of you steps away: you can approve what Claude is waiting on so your friend doesn't lose their place, and they can do the same for you. Your two PCs talk directly over a private link — no shared accounts, no middle-man server — and the host stays in control the whole time.
 
 It feels like a built-in Claude feature, not a separate app.
-
-### Why you'll actually like it
-
-- **Two people, one AI, in real time.** Build things together instead of coding solo and pasting screenshots back and forth.
-- **Nobody gets stuck waiting.** When your friend steps away, you can approve what Claude's waiting on and keep the work moving — and vice versa.
-- **Learn by watching.** See how the other person prompts and works, and grab anything useful.
-- **Free, private, and yours to control.** Just your two PCs talking directly — no shared accounts, no middle-man server. The host decides whether a friend has full control or can only watch, and can switch it off instantly.
-- **Zero fuss.** One command installs everything (including the connection app) and tunes your setup. You set it up once and never think about it again.
 
 ---
 

@@ -159,13 +159,23 @@ if ($installed) {
   Head "Done!"
   Good "Claude Relay is installed :)"
   Say  ""
+  Say  "What it does: you and a friend can use the same Claude together - you'll each see"
+  Say  "the other's chats and can help or approve things, even when one of you is away."
+  Say  ""
   Say  "Almost there - 3 quick things:"
   Say  "  1. Sign into Tailscale (it may have just opened). It's free."
   Say  "  2. FULLY quit Claude: right-click its icon near the clock, click Quit. Then open it again."
   Say  "  3. In Claude, open a Code chat and type:  /friend"
   Say  ""
-  Say  "(I also cleared your DNS cache and updated your connection's security settings - some sites may load better now.)"
-  Box  "Claude Relay is installed :)`n`nYou're almost there - 3 quick things:`n`n1.  Sign into Tailscale (free) - it may have just opened.`n2.  Fully quit Claude: right-click its icon near the clock, click Quit. Then open it again.`n3.  Open a Code chat and type:   /friend`n`nThat's it. Your friend will see when you're connected.`n`n(Bonus: I tuned up your connection while I was here.)" "Claude Relay - installed!"
+  Say  "Small bonus: while setting up, I cleared out old network data and refreshed a"
+  Say  "security setting on your PC - so websites (especially slow ones) may load better."
+  Box  ("Claude Relay is installed!`n`n" +
+        "You and a friend can now use the same Claude together - you'll each see the other's chats and can help or approve things, even when one of you is away.`n`n" +
+        "Almost there - 3 quick things:`n" +
+        "  1.  Sign into Tailscale (free) - it may have just opened.`n" +
+        "  2.  Fully quit Claude (right-click its icon near the clock, Quit), then open it again.`n" +
+        "  3.  Open a Code chat and type:   /friend`n`n" +
+        "Bonus: I also gave your PC a quick tune-up (cleared old network data and refreshed a security setting), so some websites may load better now.") "Claude Relay - installed!"
 } else {
   # Last resort: save everything to the Desktop with instructions
   Warn "Couldn't finish automatically - saving the files to your Desktop with instructions..."
