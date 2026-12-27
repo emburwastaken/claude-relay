@@ -40,7 +40,7 @@ const view = atom({ plugin: 'relay-share', key: 'view' } as const, null, { shape
 const MODELS = [['', 'Change model'], ['default', 'Default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']] as const
 const EFFORT = ['', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
-const live = { isOpen: false, isStarting: false, isLooking: false, token: '', startedAt: 0, pastAt: 0, readKey: '', asked: new Set<string>(), share: '', room: 0, device: '', point: null as Point, busy: new Map<string, string>(), up: new Map<string, boolean>(), said: new Set<string>(), isRoomLoaded: false, quote: '', isUp: false, unblocked: false, lastLook: 0 }
+const live = { isOpen: false, isStarting: false, isLooking: false, token: '', startedAt: 0, pastAt: 0, readKey: '', asked: new Set<string>(), share: '', room: 0, device: '', point: null as Point, busy: new Map<string, string>(), up: new Map<string, boolean>(), said: new Set<string>(), isRoomLoaded: false, quote: '', isUp: false, unblocked: false, lastLook: 0, updAt: 0 }
 
 async function set($: $, next: Partial<Friend>): Promise<void> {
   await update($, state, is => ({ ...is, ...next }))
@@ -305,12 +305,23 @@ async function lookForUpdate($: $): Promise<void> {
   const big = (s: string): number => s.split('.').reduce((n, x) => n * 1000 + Number(x), 0)
   if (v && big(v) > big(VERSION)) await set($, { update: v })
 }
+/** Runs the installer in the background to update the add-on, then asks the person to restart Claude. */
+async function runUpdate($: $): Promise<void> {
+  $.ui.toast('Updating in the background. When it finishes (about a minute), fully restart Claude to load the new version.')
+  try {
+    for await (const _ of $.process.spawn({ argv: ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', INSTALL] })) { /* let it run to completion */ }
+    $.ui.toast('Update downloaded. Now fully restart Claude (right-click its icon near the clock → Quit) to finish.')
+  } catch {
+    $.ui.toast("Couldn't update automatically. Use \"Copy the command\" and paste it into PowerShell.")
+  }
+}
 
 /** Keeps the panel up to date. Does nothing until this person has chosen to connect to a friend. */
 export async function look($: $): Promise<void> {
   if (live.isLooking || !(await $.store.get('friend'))) return
   const gap = (((await $.store.get('prefs')) as Partial<Prefs> | undefined)?.syncSecs ?? 2) * 1000
   if (gap > 2500) { const t = Date.now(); if (live.lastLook && t - live.lastLook < gap) return; live.lastLook = t }
+  if (Date.now() - live.updAt > 1_800_000) { live.updAt = Date.now(); void lookForUpdate($) }
   const saved = (await $.store.get('prefs')) as Partial<Prefs> | undefined
   if (saved && JSON.stringify({ ...PREFS, ...saved }) !== JSON.stringify(await read($, prefs))) await update($, prefs, () => ({ ...PREFS, ...saved }))
   live.isLooking = true
@@ -551,6 +562,16 @@ export function friend(on: On): void {
     )
     const back = <Button key="back" label="Back" onPress={() => void set($, { step: now.chats.length ? 'chat' : 'start', note: '' })} />
 
+    const updateBanner = now.update !== '' ? (
+      <Box gap="sm" alignItems="center" justifyContent="space-between" flexWrap="wrap" padding="sm" borderStyle="round" borderColor="info">
+        <Text color="info">Update ready: version {now.update}.</Text>
+        <Box gap="sm" flexWrap="wrap">
+          <Button key="update-now" label="Update now" variant="primary" onPress={() => void runUpdate($)} />
+          <Button key="update-copy" label="Copy the command" onPress={async e2 => { await $.ui.copy({ text: INSTALL, surface: e2.surface }); $.ui.toast('Copied. Paste it into PowerShell, then fully restart Claude.') }} />
+        </Box>
+      </Box>
+    ) : null
+
     const waiting = now.waiting.map(w => (
       <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="warning" padding="sm">
         <Text weight="semibold">Is this your friend?</Text>
@@ -576,6 +597,7 @@ export function friend(on: On): void {
       if (hostSecrets === null) { try { hostSecrets = (await $.fs.list(await $.session.cwd())).some(f => isSecretFile(f.name)) } catch { hostSecrets = false } }
       return (
         <Box flexDirection="column" gap="lg" padding="md">
+          {updateBanner}
           <Text weight="semibold">{shared.host} {r.pausedUntil > at ? "can't see your chats right now" : shared.isFull ? 'can use your Claude' : 'can watch'}</Text>
           {hostSecrets && <Box padding="sm" borderStyle="round" borderColor="warning"><Text color="warning">Heads up: this project folder has files that can hold passwords (like .env). Relay already hides those, but double-check before sharing sensitive work.</Text></Box>}
           {tabs([['chat', 'Settings'], ['together', 'Together']])}
@@ -611,6 +633,7 @@ export function friend(on: On): void {
       return (
         <Box flexDirection="column" gap="lg" padding="md">
           {brand}
+          {updateBanner}
           {!p.seenTour && (
             <Box flexDirection="column" gap="sm" padding="md" borderStyle="round" borderColor="promptBorder">
               <Text weight="semibold">Welcome to Claude Relay</Text>
@@ -712,12 +735,7 @@ export function friend(on: On): void {
       <Box flexDirection="column" gap="md" padding="md">
         {brand}
         {waiting}
-        {now.update !== '' && (
-          <Box gap="sm" alignItems="center" justifyContent="space-between">
-            <Text>Version {now.update} is ready.</Text>
-            <Button key="update" label="Copy the update command" onPress={async e2 => { await $.ui.copy({ text: INSTALL, surface: e2.surface }); $.ui.toast('Copied. Paste it into PowerShell, then fully restart Claude.') }} />
-          </Box>
-        )}
+        {updateBanner}
         <Box gap="sm" alignItems="center" flexWrap="wrap">
           {tabs([['chat', 'Chat'], ['together', 'Together'], ['files', 'Files'], ['more', 'More']])}
           <Button key="help" label={now.showHelp ? 'Hide tips' : '? Tips'} onPress={() => void set($, { showHelp: !now.showHelp })} />

@@ -300,6 +300,15 @@ test('a GitHub link shows when the project has a repo, and help is offered', asy
   await ui.unmount()
 })
 
+test('an available update shows a one-click Update now button', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ update: '9.9.9' }) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'update-now' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /version 9\.9\.9/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)
