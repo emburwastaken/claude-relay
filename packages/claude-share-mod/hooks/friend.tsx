@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import type { Ask, Files, Friend, Item, Line, Open, Point, Prefs, Room, Rules } from '../types'
-import { FACES, LISTS, NEWS, PREFS, QUICK, ROOM, RULES, SOUNDS, VERSION, ago, mark, risk, rps, timeOf } from './common'
+import { FACES, LISTS, NEWS, PREFS, QUICK, ROOM, RULES, SOUNDS, VERSION, ago, isSecretFile, mark, risk, rps, timeOf } from './common'
 import { call } from './net'
 import { begin, change, getRules, leave, live as mine, roomDo, setRules } from './share'
 
@@ -13,6 +13,8 @@ export const PANE = 'friend'
 const PORT = 47821
 const URL = `http://127.0.0.1:${PORT}`
 const TAILSCALE = 'https://tailscale.com/download'
+const HELP = 'https://github.com/emburwastaken/claude-relay#readme'
+let hostSecrets: boolean | null = null
 const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex"
 const DNSFIX = "Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin'} | % { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') }; Clear-DnsClientCache; Write-Host 'Done. Now try opening github.com in your browser.'"
 // The Relay mark — the same icon the desktop app used. Drawn as a small logo at the top of the panel on surfaces that can show SVG.
@@ -339,7 +341,7 @@ export async function look($: $): Promise<void> {
     for (const d of new Set(chats.map(c => c.id.split('~')[0]!))) {
       const is = chats.some(c => c.live && c.id.startsWith(d))
       const name = chats.find(c => c.id.startsWith(d))!.friend
-      if (live.up.has(d) && live.up.get(d) !== is) $.ui.toast(is ? `${name} is online` : `${name}'s PC stopped answering`)
+      if (live.up.has(d) && live.up.get(d) !== is) { $.ui.toast(is ? `${name} is online` : `${name}'s PC stopped answering`); if (is && (await read($, prefs)).hasSound) void $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '(New-Object Media.SoundPlayer "$env:WINDIR\\Media\\chimes.wav").PlaySync()'], { timeoutMs: 8000 }).catch(() => undefined) }
       live.up.set(d, is)
     }
     const at = was.at || (chats.find(c => c.asks.length)?.id ?? chats.find(c => c.live)?.id ?? '')
@@ -571,9 +573,11 @@ export function friend(on: On): void {
         </Box>
       )
       const at = await $.clock.now()
+      if (hostSecrets === null) { try { hostSecrets = (await $.fs.list(await $.session.cwd())).some(f => isSecretFile(f.name)) } catch { hostSecrets = false } }
       return (
         <Box flexDirection="column" gap="lg" padding="md">
           <Text weight="semibold">{shared.host} {r.pausedUntil > at ? "can't see your chats right now" : shared.isFull ? 'can use your Claude' : 'can watch'}</Text>
+          {hostSecrets && <Box padding="sm" borderStyle="round" borderColor="warning"><Text color="warning">Heads up: this project folder has files that can hold passwords (like .env). Relay already hides those, but double-check before sharing sensitive work.</Text></Box>}
           {tabs([['chat', 'Settings'], ['together', 'Together']])}
           {now.tab === 'together' ? together : (
             <Box flexDirection="column" gap="md">
@@ -834,6 +838,7 @@ export function friend(on: On): void {
               {now.checks?.map(c => <Text color={c.isFine ? 'success' : 'warning'}>{c.isFine ? '✓' : '!'} {c.text}</Text>)}
               <Box gap="sm" flexWrap="wrap">
                 <Button key="check" label="Check the connection" onPress={() => void check($)} />
+                <Button key="helppage" label="Open the help page" onPress={() => void web($, HELP)} />
                 <Button key="tailscale" label="Open Tailscale" onPress={() => void web($, TAILSCALE)} />
                 <Button key="again" label="Connect again" onPress={() => void connect($)} />
                 <Button key="report" label="Copy a problem report" onPress={async e2 => { await check($); const s = await read($, state); await $.ui.copy({ text: [`Friend add-on ${VERSION}`, ...(s.checks ?? []).map(c => `${c.isFine ? 'OK' : 'PROBLEM'}: ${c.text}`), `Chats open: ${s.chats.filter(c => c.live).length}`].join('\n').replaceAll(who, 'Friend'), surface: e2.surface }); $.ui.toast('Copied. It has no chat text in it.') }} />
@@ -867,6 +872,7 @@ export function friend(on: On): void {
         {now.tab === 'chat' && (
           <Box flexDirection="column" gap="md">
             {facts !== '' && <Text dimColor size="footnote">{facts}</Text>}
+            {info?.repo && <Button key="gh" plain onPress={() => void web($, info!.repo!)}><Text dimColor size="footnote">↗ View this project on GitHub</Text></Button>}
             {(() => { const last = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; return last ? <Text dimColor size="footnote">Last message {timeOf(last, time)}</Text> : null })()}
             {(() => { const files = [...new Set((now.lines ?? []).filter(l => l.who === 'tool').map(l => /^(?:Edit|Write|MultiEdit|NotebookEdit|Update) (.+)$/.exec(l.text)?.[1]).filter(Boolean).map(p => p!.split(/[\\/]/).pop()!))].slice(0, 10); return files.length ? <Text dimColor size="footnote">✎ Edited here: {files.join(', ')}</Text> : null })()}
             {(() => { const busy = now.chats.filter(c => c.live && c.state !== 'idle' && c.id !== now.at).map(c => nameOf(c, p)); return busy.length ? <Text dimColor size="footnote">⚡ Also working: {busy.join(', ')}</Text> : null })()}

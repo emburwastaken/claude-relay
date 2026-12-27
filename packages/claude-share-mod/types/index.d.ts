@@ -4,7 +4,7 @@ export type View = { status: 'ask' | 'pending' | 'on' | 'lost'; number: string; 
 export type Rules = { isAway: boolean; status: string; isLight: boolean; hasCursors: boolean; until: number; pausedUntil: number; ownOnly: string; isRiskMine: boolean; perDay: number; folders: string[]; idleDisconnect: number; noImages: boolean }
 
 export type Ask = { id: string; tool: string; detail: string; diff: string; path: string; command: string; why: string; risk: string; canKeep: boolean; questions: { question: string; options: string[] }[] }
-export type Info = { model?: string; context?: number; limits?: { kind: string; used: number }[]; branch?: string; folder?: string; changed?: number; since?: number; isLight?: boolean; version?: string }
+export type Info = { model?: string; context?: number; limits?: { kind: string; used: number }[]; branch?: string; folder?: string; changed?: number; since?: number; isLight?: boolean; version?: string; repo?: string }
 export type Open = { id: string; friend: string; title: string; state: string; canSend: boolean; live: boolean; rev: number; queued: number; info: Info | null; asks: Ask[] }
 export type Line = { who: 'person' | 'claude' | 'tool'; text: string; k: string; ts?: number; png?: string }
 export type Item = { id: string; by: string; host: boolean; kind: string; text: string; data?: any; done: boolean; ts: number }

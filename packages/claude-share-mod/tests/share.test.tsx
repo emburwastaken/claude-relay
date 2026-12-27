@@ -287,6 +287,19 @@ test('data-saver controls appear in settings', async ($, on) => {
   await ui.unmount()
 })
 
+test('a GitHub link shows when the project has a repo, and help is offered', async ($, on) => {
+  const withRepo = { ...CHAT, info: { ...CHAT.info, repo: 'https://github.com/a/b' } }
+  const state = { view: null as any, conn: null as any, friend: friend({ chats: [withRepo] }) }
+  engine(on, state, [])
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /View this project on GitHub/ })).toBeDefined()
+  await ui.unmount()
+  state.friend = friend({ tab: 'more' }) as any
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'helppage' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)

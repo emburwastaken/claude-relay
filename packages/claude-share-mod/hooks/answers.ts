@@ -48,9 +48,11 @@ async function inside($: $, path: string): Promise<string | null> {
 }
 const NO = { error: "That isn't in this chat's project folder, or it may hold passwords." }
 
-export async function status($: $): Promise<{ branch: string; changed: number }> {
+export async function status($: $): Promise<{ branch: string; changed: number; repo: string }> {
   const l = (await git($, ['status', '--porcelain', '-b'])).split('\n').filter(Boolean)
-  return { branch: /^## (?:No commits yet on )?([^.\s]+)/.exec(l[0] ?? '')?.[1] ?? '', changed: Math.max(0, l.length - 1) }
+  const remote = (await git($, ['remote', 'get-url', 'origin']).catch(() => '')).trim()
+  const slug = /github\.com[:/]+([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(remote)?.[1]
+  return { branch: /^## (?:No commits yet on )?([^.\s]+)/.exec(l[0] ?? '')?.[1] ?? '', changed: Math.max(0, l.length - 1), repo: slug ? `https://github.com/${slug}` : '' }
 }
 
 export async function lookUp($: $, want: any): Promise<unknown> {
