@@ -1,190 +1,201 @@
-# Claude Relay installer
-# Tries a clean one-step install. If anything fails, it saves the add-on to a
-# clearly-named folder on your Desktop with a text file explaining what to do.
+# Claude Relay installer - does as much as possible automatically, with many fallbacks.
+# Safe to run more than once. If it can't finish, it leaves clear instructions on your Desktop.
 
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
-$Marketplace = 'emburwastaken/claude-relay'
-$ZipUrl = 'https://github.com/emburwastaken/claude-relay/releases/download/v1.0/relay-share.zip'
 
-function Write-Step($msg) { Write-Host ""; Write-Host $msg -ForegroundColor Cyan }
-function Write-Good($msg) { Write-Host $msg -ForegroundColor Green }
-function Write-Bad($msg)  { Write-Host $msg -ForegroundColor Yellow }
+$RepoOwner  = 'emburwastaken'
+$RepoName   = 'claude-relay'
+$Marketplace = "$RepoOwner/$RepoName"
+$ScriptUrl  = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/main/install.ps1"
+# Places to get the add-on zip, tried in order. jsDelivr is a CDN that works even when GitHub is blocked.
+$ZipUrls = @(
+  "https://github.com/$RepoOwner/$RepoName/releases/download/v1.0/relay-share.zip",
+  "https://cdn.jsdelivr.net/gh/$RepoOwner/$RepoName@main/addon/relay-share.zip",
+  "https://raw.githubusercontent.com/$RepoOwner/$RepoName/main/addon/relay-share.zip",
+  "https://github.com/$RepoOwner/$RepoName/raw/main/addon/relay-share.zip"
+)
 
-# --- Fix connectivity first (helps PCs that can't reach GitHub) ---
-function Fix-Connectivity {
-  # 1. Force TLS 1.2. Old PowerShell uses TLS 1.0, which GitHub and many sites now refuse.
-  try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
-  # 2. Clear the DNS cache (gets rid of bad or stale entries).
-  try { ipconfig /flushdns | Out-Null } catch {}
+function Say($m)   { Write-Host $m }
+function Good($m)  { Write-Host $m -ForegroundColor Green }
+function Warn($m)  { Write-Host $m -ForegroundColor Yellow }
+function Head($m)  { Write-Host ""; Write-Host "== $m ==" -ForegroundColor Cyan }
+function Box($msg, $title) {
+  try { Add-Type -AssemblyName System.Windows.Forms -EA Stop; [void][System.Windows.Forms.MessageBox]::Show($msg, $title) } catch { Say $msg }
+}
 
-  # 3. If GitHub still can't be reached, switch the active connection to a public DNS.
-  if (Test-Site 'https://raw.githubusercontent.com') { return }
-  Write-Bad "Having trouble reaching GitHub - trying to fix it..."
-  $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-  if ($admin) {
+# TLS 1.2 - old PowerShell uses TLS 1.0, which GitHub and many sites refuse. Needed before any download.
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+$IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+# --- Step up to Administrator automatically, so DNS and antivirus fixes can run ---
+if (-not $IsAdmin -and -not $env:RELAY_TRIED_ELEVATE) {
+  Head "Setting up"
+  Say "Asking for Administrator so setup can fix things automatically (click Yes if Windows asks)..."
+  try {
+    Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command',"`$env:RELAY_TRIED_ELEVATE='1'; irm '$ScriptUrl' | iex" -EA Stop
+    Say "An Administrator window opened to finish setup. You can close this one."
+    return
+  } catch {
+    Warn "Couldn't get Administrator - continuing anyway (a couple of auto-fixes will be skipped)."
+  }
+}
+
+function Test-Site($url) {
+  try { Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 8 -Method Head | Out-Null; $true } catch { $false }
+}
+
+# --- Make sure we can reach the internet / GitHub ---
+Head "Checking your connection"
+try { Clear-DnsClientCache -EA SilentlyContinue } catch { try { ipconfig /flushdns | Out-Null } catch {} }
+if (Test-Site 'https://cdn.jsdelivr.net') {
+  Good "Internet looks good."
+} else {
+  Warn "Having trouble reaching the internet - trying to fix your DNS..."
+  if ($IsAdmin) {
     try {
-      # Skip Tailscale / WireGuard / VPN adapters - changing their DNS can break the connection Relay needs.
+      # Point the real network adapter at public DNS. Skip Tailscale/VPN adapters so Relay's own link isn't broken.
       $active = Get-NetIPConfiguration -EA SilentlyContinue | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin' }
       foreach ($a in $active) { Set-DnsClientServerAddress -InterfaceIndex $a.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') -EA SilentlyContinue }
       Clear-DnsClientCache -EA SilentlyContinue
-      Write-Good "Switched DNS to Cloudflare (1.1.1.1) + Google (8.8.8.8). This also helps other blocked sites."
-      Write-Host "   To undo later: Settings > Network & internet > your connection > DNS server > set back to Automatic."
+      Good "Switched DNS to Cloudflare + Google. This also unblocks other sites. (Undo: set DNS back to Automatic in Network settings.)"
     } catch {}
   } else {
-    Write-Bad "   Tip: close this, re-open PowerShell as Administrator (right-click Start > Terminal (Admin)), and run the command again - that lets it fix the DNS for you."
+    Warn "Some sites may be blocked. Re-run this as Administrator to let it fix your DNS."
   }
 }
-function Test-Site($url) {
-  try { Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 8 -Method Head | Out-Null; return $true } catch { return $false }
+
+# --- Install Tailscale if it's missing (the private link between the two PCs) ---
+Head "Tailscale (the private link)"
+$ts = (Get-Command tailscale -EA SilentlyContinue).Source
+if (-not $ts) { $ts = @("$env:ProgramFiles\Tailscale\tailscale.exe","${env:ProgramFiles(x86)}\Tailscale\tailscale.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+if ($ts) {
+  Good "Tailscale is already installed."
+} else {
+  Say "Installing Tailscale..."
+  $tsOk = $false
+  # Try winget first
+  if (Get-Command winget -EA SilentlyContinue) {
+    try { winget install --id Tailscale.Tailscale -e --accept-package-agreements --accept-source-agreements --silent 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { $tsOk = $true } } catch {}
+  }
+  # Fall back to the official installer
+  if (-not $tsOk) {
+    $msi = "$env:TEMP\tailscale-setup.msi"
+    foreach ($u in @('https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi')) {
+      try { Invoke-WebRequest $u -OutFile $msi -UseBasicParsing; if (Test-Path $msi) { break } } catch {}
+    }
+    if (Test-Path $msi) {
+      try { Start-Process msiexec.exe -ArgumentList '/i',"`"$msi`"",'/qn','/norestart' -Wait -EA Stop; $tsOk = $true } catch {}
+      Remove-Item $msi -EA SilentlyContinue
+    }
+  }
+  if ($tsOk) { Good "Tailscale installed. You'll sign into it in a moment." }
+  else { Warn "Couldn't install Tailscale automatically. Get it free from https://tailscale.com/download" }
 }
 
-Fix-Connectivity
-
-Write-Step "Claude Relay - installing..."
-
-# --- Try the clean install first ---
+# --- Install the add-on ---
+Head "Installing the Relay add-on"
 $installed = $false
+
+# Method A: the proper one-step install through Claude
 $claude = (Get-Command claude -EA SilentlyContinue).Source
 if (-not $claude) {
   $claude = (Get-ChildItem "$env:LOCALAPPDATA\Claude-Data" -Recurse -Filter claude.exe -EA SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
 }
-
 if ($claude) {
-  Write-Host "Found Claude Code. Installing the add-on..."
+  Say "Found Claude. Installing..."
   & $claude plugin install relay-share --marketplace $Marketplace -y 2>&1 | Out-Host
-  if ($LASTEXITCODE -eq 0) { $installed = $true }
-  # Best-effort: tell antivirus not to block the connection program
-  try { Add-MpPreference -ExclusionPath "$env:USERPROFILE\.claude\plugins\cache\claude-relay" -EA Stop } catch {}
+  if ($LASTEXITCODE -eq 0) { $installed = $true; Good "Add-on installed." }
 }
 
+# Method B: download the zip (several sources) and drop it into Claude's skills folder - this also works
+if (-not $installed) {
+  Warn "Trying a direct download instead..."
+  $skills = "$env:USERPROFILE\.claude\skills"
+  New-Item $skills -ItemType Directory -Force | Out-Null
+  $dest = Join-Path $skills 'relay-share'
+  $zip = "$env:TEMP\relay-share.zip"
+  Remove-Item $zip -EA SilentlyContinue
+  foreach ($u in $ZipUrls) {
+    try { Say "  trying $u"; Invoke-WebRequest $u -OutFile $zip -UseBasicParsing; if ((Test-Path $zip) -and (Get-Item $zip).Length -gt 100000) { break } } catch {}
+  }
+  if ((Test-Path $zip) -and (Get-Item $zip).Length -gt 100000) {
+    try {
+      Remove-Item $dest -Recurse -Force -EA SilentlyContinue
+      Expand-Archive $zip -DestinationPath $skills -Force   # zip contains a relay-share\ folder, so this lands as skills\relay-share
+      Get-ChildItem $dest -Recurse | Unblock-File -EA SilentlyContinue
+      if (Test-Path "$dest\.claude-plugin\plugin.json") { $installed = $true; Good "Add-on installed." }
+    } catch {}
+    Remove-Item $zip -EA SilentlyContinue
+  }
+}
+
+# Tell antivirus not to block the connection program (best effort)
+if ($IsAdmin) {
+  try { Add-MpPreference -ExclusionPath "$env:USERPROFILE\.claude\plugins\cache\claude-relay" -EA SilentlyContinue } catch {}
+  try { Add-MpPreference -ExclusionPath "$env:USERPROFILE\.claude\skills\relay-share" -EA SilentlyContinue } catch {}
+}
+
+# Open Tailscale so they can sign in
+if ($ts -or $tsOk) {
+  $tsExe = (Get-Command tailscale-ipn -EA SilentlyContinue).Source
+  if (-not $tsExe) { $tsExe = @("$env:ProgramFiles\Tailscale\tailscale-ipn.exe","$env:ProgramFiles\Tailscale\tailscale.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+  if ($tsExe) { try { Start-Process $tsExe -EA SilentlyContinue } catch {} }
+}
+
+# --- Done ---
 if ($installed) {
-  Write-Good ""
-  Write-Good "Done! Now FULLY restart Claude Code:"
-  Write-Good "  1. Right-click the Claude icon near the clock (bottom-right) and click Quit."
-  Write-Good "  2. Open Claude again."
-  Write-Good "  3. Start a chat and type  /friend"
-  return
-}
-
-# --- Fallback: save to the Desktop with instructions ---
-Write-Bad ""
-Write-Bad "Couldn't install automatically. Saving the files to your Desktop instead..."
-
-$desktop = [Environment]::GetFolderPath('Desktop')
-$folder = Join-Path $desktop "Claude Relay - SETUP (read me)"
-New-Item $folder -ItemType Directory -Force | Out-Null
-
-$ok = $true
-try {
-  Invoke-WebRequest $ZipUrl -OutFile "$folder\relay-share.zip" -UseBasicParsing
-  Expand-Archive "$folder\relay-share.zip" -DestinationPath $folder -Force
-  Remove-Item "$folder\relay-share.zip" -EA SilentlyContinue
-  Get-ChildItem "$folder\relay-share" -Recurse | Unblock-File -EA SilentlyContinue
-} catch { $ok = $false }
-
-$why = if (-not $claude) {
-  "Claude Code wasn't found on this PC. You need the Claude desktop app installed first - get it free from claude.ai/code, then run the install again."
+  Head "Done!"
+  Good "Almost there - 3 quick things:"
+  Say  "  1. Sign into Tailscale (it may have just opened). It's free."
+  Say  "  2. FULLY quit Claude: right-click its icon near the clock, click Quit. Then open it again."
+  Say  "  3. In Claude, open a Code chat and type:  /friend"
+  Box  "Relay is installed!`n`n1. Sign into Tailscale (free).`n2. Fully quit and reopen Claude (right-click its icon near the clock, Quit).`n3. Open a Code chat and type:  /friend" "Claude Relay - installed"
 } else {
-  "Claude Code is installed, but the automatic install didn't finish (this is usually a network or permission hiccup)."
-}
+  # Last resort: save everything to the Desktop with instructions
+  Warn "Couldn't finish automatically - saving the files to your Desktop with instructions..."
+  $desktop = [Environment]::GetFolderPath('Desktop')
+  $folder = Join-Path $desktop "Claude Relay - SETUP (read me)"
+  New-Item $folder -ItemType Directory -Force | Out-Null
+  $zip = "$folder\relay-share.zip"; $got = $false
+  foreach ($u in $ZipUrls) { try { Invoke-WebRequest $u -OutFile $zip -UseBasicParsing; if ((Test-Path $zip) -and (Get-Item $zip).Length -gt 100000) { $got = $true; break } } catch {} }
+  if ($got) { try { Expand-Archive $zip -DestinationPath $folder -Force; Remove-Item $zip -EA SilentlyContinue; Get-ChildItem "$folder\relay-share" -Recurse | Unblock-File -EA SilentlyContinue } catch {} }
+  $txt = @"
+CLAUDE RELAY - FINISH SETUP BY HAND
+===================================
 
-$readme = @"
-CLAUDE RELAY - MANUAL SETUP
-===========================
+The automatic setup couldn't finish, so here are the files and the few steps
+to finish it yourself. It only takes a minute. If you get stuck, send this
+whole folder to the friend who invited you.
 
-What happened
--------------
-$why
+1. Make sure the Claude app is installed (get it from claude.ai/code), open it
+   once, then close it.
 
-The add-on files have been saved here in the "relay-share" folder next to this
-text file. You can finish setup by hand in about a minute. Follow the steps below.
-
-If you get stuck, send this whole folder to the friend who invited you and ask
-them for help.
-
-
-How to finish setup by hand
----------------------------
-1. Make sure the Claude app is installed. If it isn't, get it from:
-      claude.ai/code
-   Install it, open it once, then close it.
-
-2. Open File Explorer (the yellow folder icon on your taskbar).
-
-3. Click the white ADDRESS BAR at the very top of the File Explorer window
-   (where it shows the current folder), delete what's there, type exactly:
+2. Open File Explorer. Click the address bar at the very top, type this, Enter:
 
       %USERPROFILE%\.claude\skills
 
-   ...and press Enter.
+   If it says the folder doesn't exist, go to  %USERPROFILE%\.claude  first,
+   make a new folder named exactly  skills  (lowercase), and open it.
 
-   - If it says the folder doesn't exist, go to  %USERPROFILE%\.claude  first,
-     then create a new folder inside it named exactly:  skills
-     (lowercase, no spaces), and open it.
-
-4. Move the "relay-share" folder (the one next to this text file) INTO that
-   skills folder. When you're done, you should have:
+3. Move the "relay-share" folder (next to this text file) INTO that skills
+   folder. You should end up with:
 
       %USERPROFILE%\.claude\skills\relay-share\
 
-   Inside relay-share you should see folders named: hooks, bin, types
-   and a folder named .claude-plugin  (if you don't see .claude-plugin, you may
-   have moved the wrong folder - look one level deeper).
+   (Inside it you should see: hooks, bin, types, and .claude-plugin)
 
-5. Fully restart Claude:
-   - Right-click the Claude icon near the clock (bottom-right corner; you may
-     need to click the little up-arrow  ^  to find it) and click Quit.
-   - Open Claude again.
+4. Fully quit Claude (right-click its icon near the clock, Quit) and reopen it.
 
-6. In Claude, click Code, start a chat, and type:
+5. In Claude, open a Code chat and type:   /friend
 
-      /friend
-
-   The Relay panel opens and walks you through connecting to your friend.
-
-
-If antivirus blocks the connection
------------------------------------
-The small program that runs the connection (relay-host.exe, inside the bin
-folder) is sometimes flagged by antivirus by mistake. It is not a virus. If
-the connection won't start, open PowerShell as Administrator (right-click the
-Start button, pick Terminal (Admin) or Windows PowerShell (Admin)), paste this
-line and press Enter:
-
-   Add-MpPreference -ExclusionPath "`$env:USERPROFILE\.claude\skills\relay-share"
-
-Then try /friend again.
-
-
-You also need Tailscale
------------------------
-Both you and your friend need Tailscale (a free app that privately links your
-two PCs). Get it from  tailscale.com/download  and sign in. The /friend panel
-walks you through the rest.
+You also need Tailscale (free): https://tailscale.com/download  - sign in, and
+the /friend panel walks you through the rest.
 "@
-
-$readme | Out-File "$folder\READ ME FIRST.txt" -Encoding utf8
-
-if (-not $ok) {
-  @"
-The download didn't finish. Please download the add-on manually:
-
-1. Open this page in your browser:
-   https://github.com/emburwastaken/claude-relay/releases/latest
-
-2. Download the file named  relay-share.zip
-
-3. Right-click it, choose "Extract All", and extract it into THIS folder.
-
-4. Then follow the steps in "READ ME FIRST.txt".
-"@ | Out-File "$folder\READ ME FIRST.txt" -Encoding utf8 -Append
+  if (-not $got) { $txt += "`r`n`r`nThe download didn't work either. Open https://github.com/$RepoOwner/$RepoName/releases/latest in a browser, download relay-share.zip, and extract it into this folder, then follow the steps above." }
+  $txt | Out-File "$folder\READ ME FIRST.txt" -Encoding utf8
+  try { Start-Process explorer.exe $folder } catch {}
+  Box "Setup couldn't finish automatically.`n`nA folder was created on your Desktop:`n'Claude Relay - SETUP (read me)'`n`nOpen it and read 'READ ME FIRST.txt' - it has the few steps to finish." "Claude Relay - almost there"
 }
-
-Start-Process explorer.exe $folder
-
-Write-Bad ""
-Write-Bad "A folder has been created on your Desktop:"
-Write-Bad "   Claude Relay - SETUP (read me)"
-Write-Bad "Open it and read 'READ ME FIRST.txt' - it explains the few steps to finish."
