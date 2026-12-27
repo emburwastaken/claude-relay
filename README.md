@@ -98,6 +98,8 @@ That's it. There's also a tiny helper program the add-on runs on the host's PC t
 
 **Can't reach GitHub / sites won't load** — Your internet provider may be blocking them. Open **Terminal (Admin)** and run the install command again; it can switch you to a reliable public DNS, which also fixes other blocked sites.
 
+**`install.bat` won't open / Windows blocks it** — A brand-new batch file can trip SmartScreen or antivirus. Click **More info → Run anyway** on the blue box. If it's blocked completely, skip the `.bat` and use the one-line command at the top of this page instead (in **Terminal (Admin)**) — it does exactly the same thing.
+
 **Antivirus flagged something** — The small connection program (`relay-host.exe`) is sometimes flagged by mistake. It isn't a virus. The add-on tries to clear this automatically; if not, the install command (run as Administrator) adds an exclusion for it.
 
 **Your friend can't see your PC** — Both of you need Tailscale installed and signed in, both PCs on, and Claude open on both. The `/friend` panel's **More → Check the connection** tells you exactly what's wrong.
