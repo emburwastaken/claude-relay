@@ -173,6 +173,43 @@ test('the host band shows what the guest is typing into their Claude', async ($,
   await ui.unmount()
 })
 
+test('the ? button is present and tips render when open', async ($, on) => {
+  const off = { view: null as any, conn: null as any, friend: friend({}) }
+  engine(on, off, [])
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'help' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /message their Claude/ })).toBeUndefined()
+  await ui.unmount()
+  off.friend = friend({ showHelp: true }) as any
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /message their Claude/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('reduce-motion toggle is in settings and a jump button shows with many messages', async ($, on) => {
+  const many = Array.from({ length: 14 }, (_, i) => ({ who: 'claude', text: 'line ' + i, k: 'k' + i }))
+  const state = { view: null as any, conn: null as any, friend: friend({ lines: many }) }
+  engine(on, state, [])
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'jump' })).toBeDefined()
+  await ui.unmount()
+  state.friend = friend({ tab: 'more' }) as any
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'p-motion' })).toBeDefined()
+  expect(await ui.find({ key: 'tailscale' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('disconnect asks for a second tap to confirm', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
+  engine(on, state, calls)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'end' })
+  await ui.unmount()
+  expect(calls.some(c => /devices/.test(c.path) && c.body?.action === 'revoke')).toBe(false)
+  expect(state.friend.isSure).toBe('disconnect')
+})
+
 test('secret files, risky commands and message names', async () => {
   for (const p of ['.env', 'a/.env.local', 'keys/id_rsa', 'x.pem', '.git/config', 'a\\.ssh\\config', '.npmrc']) expect(isSecretFile(p)).toBe(true)
   for (const p of ['src/env.ts', 'README.md', 'environment/a.txt', '.gitignore']) expect(isSecretFile(p)).toBe(false)

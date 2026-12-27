@@ -17,7 +17,14 @@ const INSTALL = "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtoc
 const DNSFIX = "Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale|WireGuard|VPN|Radmin'} | % { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses ('1.1.1.1','1.0.0.1','8.8.8.8') }; Clear-DnsClientCache; Write-Host 'Done. Now try opening github.com in your browser.'"
 // The Relay mark — the same icon the desktop app used. Drawn as a small logo at the top of the panel on surfaces that can show SVG.
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="58" fill="#cf6646"/><g transform="translate(7 5)"><path d="M116.8 117.4L130.6 190.2L118.1 195.0L108.9 118.5ZM112.7 119.2L84.9 176.9L73.8 174.3L105.7 115.4ZM108.7 118.4L47.7 156.8L38.2 146.0L104.8 111.4ZM105.6 115.4L39.7 110.9L37.9 99.7L106.5 107.4ZM104.8 111.3L45.1 67.5L51.0 55.5L109.9 105.1ZM106.3 107.5L82.5 43.8L93.0 37.2L114.0 105.1ZM109.8 105.1L127.4 31.1L140.7 31.8L117.5 107.3ZM113.8 105.0L161.2 59.0L170.7 65.2L119.1 111.0ZM117.3 107.1L187.9 92.4L192.9 104.8L118.6 115.0Z" fill="#fffaf3" stroke="#fffaf3" stroke-width="7" stroke-linejoin="round"/><path d="M130 130l24 82 18-34 36-14Z" fill="#fffaf3" stroke="#fffaf3" stroke-width="10" stroke-linejoin="round"/></g></svg>'
-const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0, openDraft: false }
+// Short per-tab tips shown by the "?" button, so people aren't lost.
+const TIPS: Record<Friend['tab'], string[]> = {
+  chat: ['Type at the bottom to message their Claude.', 'When Claude needs an OK, Approve/Deny buttons appear here.', 'Click a message for reactions, reply, pin and copy.', '"↓ Latest" jumps to the newest message.'],
+  together: ['Shared to-do, ideas and notes you both see.', 'Send a quick note or a poll to your friend.', 'React, play a quick game, or say goodnight.'],
+  files: ["Browse the project and open files.", "See what changed, or a file's history.", 'Send a file from your PC by pasting its path.'],
+  more: ['Turn notifications, sounds and Do Not Disturb on or off.', 'Reduce motion turns off animations and live cursors.', 'Check the connection if something seems off.'],
+}
+const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0, openDraft: false, showHelp: false }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
 const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })
 const prefs = atom({ plugin: 'relay-share', key: 'prefs' } as const, PREFS, { shape: 'prefs-1' })
@@ -689,7 +696,16 @@ export function friend(on: On): void {
             <Button key="update" label="Copy the update command" onPress={async e2 => { await $.ui.copy({ text: INSTALL, surface: e2.surface }); $.ui.toast('Copied. Paste it into PowerShell, then fully restart Claude.') }} />
           </Box>
         )}
-        {tabs([['chat', 'Chat'], ['together', 'Together'], ['files', 'Files'], ['more', 'More']])}
+        <Box gap="sm" alignItems="center" flexWrap="wrap">
+          {tabs([['chat', 'Chat'], ['together', 'Together'], ['files', 'Files'], ['more', 'More']])}
+          <Button key="help" label={now.showHelp ? 'Hide tips' : '? Tips'} onPress={() => void set($, { showHelp: !now.showHelp })} />
+        </Box>
+        {now.showHelp && (
+          <Box flexDirection="column" gap="xs" padding="sm" borderStyle="round" borderColor="promptBorder">
+            <Text weight="semibold">Quick tips</Text>
+            {TIPS[now.tab].map((t, i) => <Text key={`tip-${i}`} dimColor>• {t}</Text>)}
+          </Box>
+        )}
         {now.tab !== 'more' && options.length > 0 && <Select key="chat" label="Chat" options={options} value={now.at} onSelect={async id => { live.readKey = ''; live.quote = ''; await set($, { at: id, lines: null, note: '', chosen: '', find: '', files: null }); await look($) }} />}
         <Text dimColor>
           {!options.length ? "Connected. Your friend's chats show up here when they have a Code chat open in Claude."
@@ -763,7 +779,8 @@ export function friend(on: On): void {
               {onOff('p-commands', "Show Claude's steps", p.hasCommands, () => setPrefs($, { hasCommands: !p.hasCommands }))}
               {onOff('p-cursors', 'Live cursors', p.hasCursors, () => setPrefs($, { hasCursors: !p.hasCursors }))}
               {onOff('p-compact', 'Compact view', p.isCompact, () => setPrefs($, { isCompact: !p.isCompact }))}
-              <Text dimColor>Compact hides rate limit bars and long details to save space.</Text>
+              {onOff('p-motion', 'Reduce motion', p.reduceMotion, () => setPrefs($, { reduceMotion: !p.reduceMotion }))}
+              <Text dimColor>Compact hides rate limit bars and long details to save space. Reduce motion turns off live cursor animations and effects.</Text>
               {now.at !== '' && <Input key="rename" label="Name for this chat" placeholder="Only you see it" submitLabel="save" value={p.names[now.at] ?? ''} onSubmit={text => { const names = { ...p.names }; if (text.trim()) names[now.at] = text.trim().slice(0, 80); else delete names[now.at]; void setPrefs($, { names }) }} />}
               {now.at !== '' && <Box gap="sm" flexWrap="wrap">
                 <Button key="star" label={isStar(now.at) ? 'Remove star' : 'Star this chat'} onPress={() => void setPrefs($, { stars: isStar(now.at) ? p.stars.filter(x => x !== now.at) : [...p.stars, now.at].slice(-200) })} />
@@ -783,9 +800,11 @@ export function friend(on: On): void {
               {now.checks?.map(c => <Text color={c.isFine ? 'success' : 'warning'}>{c.isFine ? '✓' : '!'} {c.text}</Text>)}
               <Box gap="sm" flexWrap="wrap">
                 <Button key="check" label="Check the connection" onPress={() => void check($)} />
+                <Button key="tailscale" label="Open Tailscale" onPress={() => void web($, TAILSCALE)} />
                 <Button key="again" label="Connect again" onPress={() => void connect($)} />
                 <Button key="report" label="Copy a problem report" onPress={async e2 => { await check($); const s = await read($, state); await $.ui.copy({ text: [`Friend add-on ${VERSION}`, ...(s.checks ?? []).map(c => `${c.isFine ? 'OK' : 'PROBLEM'}: ${c.text}`), `Chats open: ${s.chats.filter(c => c.live).length}`].join('\n').replaceAll(who, 'Friend'), surface: e2.surface }); $.ui.toast('Copied. It has no chat text in it.') }} />
-                <Button key="end" label="Disconnect" onPress={async () => {
+                <Button key="end" label={now.isSure === 'disconnect' ? 'Tap again to disconnect' : 'Disconnect'} onPress={async () => {
+                  if (now.isSure !== 'disconnect') { await set($, { isSure: 'disconnect', note: 'Disconnecting stops sharing. Tap Disconnect again to confirm.' }); return }
                   await act($, async () => {
                     const all = await host<{ id: string; caps: string[]; status: string }[]>($, 'GET', '/api/devices')
                     for (const d of all.data) if (d.caps.includes('chats.show') && d.status === 'active') await host($, 'POST', `/api/devices/${d.id}`, { action: 'revoke' })
@@ -814,10 +833,14 @@ export function friend(on: On): void {
         {now.tab === 'chat' && (
           <Box flexDirection="column" gap="md">
             {facts !== '' && <Text dimColor size="footnote">{facts}</Text>}
+            {(() => { const last = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; return last ? <Text dimColor size="footnote">Last message {timeOf(last, time)}</Text> : null })()}
             {limits.length > 0 && !p.isCompact && <Box gap="md" flexWrap="wrap">{limits.map(l => <Progress key={`lim-${l.kind}`} label={l.kind === 'five_hour' ? '5h' : l.kind === 'seven_day' ? 'Week' : l.kind} value={l.used} max={100} valueText={`${l.used}%`} />)}</Box>}
             {limits.some(l => l.used >= 80) && <Text color="warning" size="footnote">{limits.find(l => l.used >= 80)!.kind === 'seven_day' ? 'Weekly' : 'Hourly'} limit nearly full ({limits.find(l => l.used >= 80)!.used}%). Messages may stop going through soon.</Text>}
             {(now.queue?.length ?? 0) > 0 && <Text color="warning">{now.queue!.length} message{now.queue!.length > 1 ? 's' : ''} queued (waiting for connection)</Text>}
-            {(now.lines?.length ?? 0) > 12 && <Input key="find" placeholder="Search in this chat" submitLabel="find" value={now.find} onSubmit={text => void set($, { find: text.trim() })} />}
+            {(now.lines?.length ?? 0) > 12 && <Box gap="sm" alignItems="center">
+              <Input key="find" placeholder="Search in this chat" submitLabel="find" value={now.find} onSubmit={text => void set($, { find: text.trim() })} />
+              <Button key="jump" label="↓ Latest" onPress={() => void $.ui.scroll({ in: PANE, to: 'end' }).catch(() => undefined)} />
+            </Box>}
             {now.at !== '' && !now.lines && <Text dimColor>Loading the chat</Text>}
             {needle !== '' && !lines.length && <Text dimColor>Nothing found. Clear the search to see everything.</Text>}
             {chat && chat.asks.length > 1 && <Button key="allow-all" label={`Allow all ${chat.asks.length} requests`} variant="primary" onPress={async () => { for (const a of chat.asks) if (!a.risk && !a.questions.length) await answer($, chat, a, true); await look($) }} />}
@@ -826,7 +849,7 @@ export function friend(on: On): void {
                 <Box {...(l.who === 'person' ? { backgroundColor: 'userMessageBackground', padding: 'sm' as const } : {})}>
                   {l.ts && <Text dimColor size="footnote">{timeOf(l.ts, time)}</Text>}
                   {l.png ? <Image source={{ png: l.png }} columns={Math.min(40, e.props.bodyColumns - 6)} rows={14} alt="shared image" /> : l.who === 'claude' ? <Markdown text={l.text} /> : <Text>{l.text}</Text>}
-                  {p.hasCursors && l.k !== '' && canWrite && <Box position="absolute" top={0} left={0} width="100%" height="100%"><Client key={`t-${n}`} module="./track.tsx" props={{ k: l.k }} width="100%" height="100%" /></Box>}
+                  {p.hasCursors && !p.reduceMotion && l.k !== '' && canWrite && <Box position="absolute" top={0} left={0} width="100%" height="100%"><Client key={`t-${n}`} module="./track.tsx" props={{ k: l.k }} width="100%" height="100%" /></Box>}
                   {isOnePointed(l.k) && <Box position="absolute" top={0} left={Math.round((them!.point!.x) * Math.max(0, e.props.bodyColumns - who.length - 8))}><Client key={`c-${n}`} module="./cursor.tsx" props={{ name: who, color: chat?.friend ? '#2f7f86' : '#777777' }} /></Box>}
                 </Box>
                 {faces(l.k)}
