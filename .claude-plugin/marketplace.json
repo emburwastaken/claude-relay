@@ -10,7 +10,7 @@
       "name": "relay-share",
       "source": "./packages/claude-share-mod",
       "description": "Use Claude Code together with a friend: see their chats, send messages and approve things from your own Claude.",
-      "icon": "./packages/claude-share-mod/icon.png"
+      "icon": "./packages/claude-share-mod/icon.svg"
     }
   ]
 }
