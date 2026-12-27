@@ -149,12 +149,13 @@ async function stayAwake($: $): Promise<void> {
 }
 
 async function chat($: $): Promise<{ title: string; messages: { role: string; content: Block[] }[] }> {
-  const all = await $.session.messages({ as: 'api', last: (await getRules($)).isLight ? 50 : 100 })
+  const r = await getRules($)
+  const all = await $.session.messages({ as: 'api', last: r.isLight ? 50 : 100 })
   const messages = (Array.isArray(all) ? all : []).map(m => ({ role: m.role, content: clean(m.content as readonly Block[]) })).filter(m => m.content.length)
   while (messages.length > 1 && JSON.stringify(messages).length > 2_000_000) messages.splice(0, Math.ceil(messages.length / 4))
   const first = messages.find(m => m.role === 'user')?.content.find(b => b.type === 'text')?.text
   const safe: { role: string; content: Block[] }[] = []
-  for (const m of messages) safe.push({ role: m.role, content: await hideAll($, m.content) })
+  for (const m of messages) { let c = await hideAll($, m.content); if (r.noImages) c = c.map(b => b.type === 'image' ? { type: 'text', text: '[picture hidden]' } : b); safe.push({ role: m.role, content: c }) }
   return { title: (await hide($, String(first ?? '').split('\n')[0]!.slice(0, 80))) || 'New chat', messages: safe }
 }
 

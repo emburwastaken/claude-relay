@@ -157,7 +157,9 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const them = (await read($, room)).them
     const guestDraft = now.status === 'on' && them?.draft ? them.draft : ''
-    const draftHere = guestDraft !== '' && them?.chat ? (await $.session.id().catch(() => '')) === them.chat : true
+    const sid = now.status === 'on' && them?.chat ? await $.session.id().catch(() => '') : ''
+    const draftHere = guestDraft !== '' && them?.chat ? sid === them.chat : true
+    const viewingHere = guestDraft === '' && now.status === 'on' && !them?.isAway && !!them?.chat && sid === them.chat
     if (now.status === 'ask') {
       return (
         <Box flexDirection="column" gap="sm">
@@ -187,6 +189,7 @@ export const register: Register = on => {
           <Text dimColor>{guestDraft.length > 140 ? `${guestDraft.slice(0, 140)}…` : guestDraft}</Text>
         </Box>
       )}
+      {viewingHere && <Text color="info" dimColor>👀 {now.host} is looking at this chat</Text>}
       <Box gap="md" alignItems="center" justifyContent="space-between">
         <Text>
           <Text color={now.isShown ? 'success' : 'inactive'}>●</Text> {now.host} {now.isPaused ? "can't see this chat while sharing is paused" : !now.isShown ? "can't see this chat" : now.isFull ? 'has full control of this chat' : 'can watch this chat'}

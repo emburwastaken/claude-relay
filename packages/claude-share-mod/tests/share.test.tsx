@@ -262,6 +262,14 @@ test('files tab offers search-inside-files, and the chat shows edited files', as
   await ui.unmount()
 })
 
+test('the sharer panel has a do-not-share-pictures toggle', async ($, on) => {
+  const state = { view: { status: 'on', number: '', host: 'Sky', isShown: true, isFull: true }, conn: null as any, friend: friend({ step: 'mine' }) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'noimg' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)

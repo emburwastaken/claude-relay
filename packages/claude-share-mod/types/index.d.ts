@@ -1,7 +1,7 @@
 export type View = { status: 'ask' | 'pending' | 'on' | 'lost'; number: string; host: string; isShown: boolean; isFull: boolean; isPaused?: boolean }
 
 /** What the person sharing their Claude chose. */
-export type Rules = { isAway: boolean; status: string; isLight: boolean; hasCursors: boolean; until: number; pausedUntil: number; ownOnly: string; isRiskMine: boolean; perDay: number; folders: string[]; idleDisconnect: number }
+export type Rules = { isAway: boolean; status: string; isLight: boolean; hasCursors: boolean; until: number; pausedUntil: number; ownOnly: string; isRiskMine: boolean; perDay: number; folders: string[]; idleDisconnect: number; noImages: boolean }
 
 export type Ask = { id: string; tool: string; detail: string; diff: string; path: string; command: string; why: string; risk: string; canKeep: boolean; questions: { question: string; options: string[] }[] }
 export type Info = { model?: string; context?: number; limits?: { kind: string; used: number }[]; branch?: string; folder?: string; changed?: number; since?: number; isLight?: boolean; version?: string }

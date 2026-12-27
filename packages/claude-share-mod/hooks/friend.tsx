@@ -550,7 +550,7 @@ export function friend(on: On): void {
         <Text>{w.name} wants to connect. Ask them which number they see. It should be:</Text>
         <Text weight="semibold">{w.number}</Text>
         <Box gap="sm">
-          <Button key={`yes-${w.id}`} label="Yes, it matches" variant="primary" onPress={async () => { await act($, () => host($, 'POST', `/api/devices/${w.id}`, { action: 'approve' })); await look($) }} />
+          <Button key={`yes-${w.id}`} label="Yes, it matches" variant="primary" onPress={async () => { await act($, () => host($, 'POST', `/api/devices/${w.id}`, { action: 'approve' })); void $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '(New-Object Media.SoundPlayer "$env:WINDIR\\Media\\chimes.wav").PlaySync()'], { timeoutMs: 8000 }).catch(() => undefined); $.ui.toast(`${w.name} is connected.`); await look($) }} />
           <Button key={`no-${w.id}`} label="No" onPress={async () => { await act($, () => host($, 'POST', `/api/devices/${w.id}`, { action: 'revoke' })); await look($) }} />
         </Box>
       </Box>
@@ -578,6 +578,8 @@ export function friend(on: On): void {
               <Text dimColor>Does less in the background. Keep it on if this PC is slow.</Text>
               {toggle('cursors', 'Live cursors', r.hasCursors, () => setRules($, { hasCursors: !r.hasCursors }))}
               {toggle('risky', 'Only I approve risky commands', r.isRiskMine, () => setRules($, { isRiskMine: !r.isRiskMine }))}
+              {toggle('noimg', "Don't share pictures", r.noImages, () => setRules($, { noImages: !r.noImages }))}
+              <Text dimColor>Keeps images in your chats private — your friend sees "[picture hidden]" instead.</Text>
               <Input key="own" label="Only I approve commands with these words" placeholder="for example: push, publish" submitLabel="save" value={r.ownOnly} onSubmit={text => void setRules($, { ownOnly: text.slice(0, 500) })} />
               <Select key="until" label="Full control ends" value={r.until ? 'set' : '0'} options={[{ value: '0', label: 'When I say so' }, ...(r.until ? [{ value: 'set', label: `In ${Math.max(1, Math.round((r.until - at) / 60_000))} min` }] : []), { value: '60', label: 'In 1 hour' }, { value: '240', label: 'In 4 hours' }, { value: '720', label: 'In 12 hours' }]} onSelect={async v => { if (v !== 'set') await setRules($, { until: Number(v) ? (await $.clock.now()) + Number(v) * 60_000 : 0 }) }} />
               <Select key="perday" label="Messages a day" value={String(r.perDay)} options={['0', '10', '25', '50', '100'].map(v => ({ value: v, label: v === '0' ? 'No limit' : v }))} onSelect={v => void setRules($, { perDay: Number(v) })} />
