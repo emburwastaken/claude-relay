@@ -1,64 +1,74 @@
-# Claude Relay: use Claude together with a friend
+# Claude Relay
 
-This add-on lets you and a friend work in the same Claude Code chats, from two PCs. You see your friend's chats beside your own, send messages, and approve things when they're away. They can do the same with yours.
+**Use Claude Code together with a friend — from two different PCs.**
 
-It all happens inside the Claude app on Windows. There's no other app to learn.
+One of you hosts. The other sees every Claude chat live and can type into it, approve what Claude does, change the model, and browse files — all inside the Claude app, as if it were your own. Perfect for pair-programming, or for approving things while your friend is away from their PC.
 
-## What you both need
+It feels like a built-in Claude feature, not a separate app.
 
-- **The Claude app**, up to date, on Windows.
-- **Tailscale**, a free app that makes a private link between your two PCs. Without it, the PCs can't find each other. Get it at https://tailscale.com/download and sign in.
+---
 
-## Step 1: Add it to Claude (both of you)
+## Install (one command)
 
-1. Open the Claude app and click **Code**.
-2. Start a new chat and paste this:
+You need the **Claude app** first — get it from [claude.ai/code](https://claude.ai/code).
 
-   > Please install a Claude Code add-on for me. Download https://github.com/emburwastaken/claude-relay/raw/main/addon/relay-share.zip, show me what's in it, and put its relay-share folder in the .claude\skills folder in my user folder.
+Right-click the **Start button** → **Terminal** (or **Windows PowerShell**), then paste this and press Enter:
 
-3. When Claude is done, start **another new chat** and type `/friend`.
+```powershell
+[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex
+```
 
-A panel opens beside the chat. If Claude doesn't know `/friend`, quit Claude from its icon near the clock, open it again and try once more.
+That's it. The installer does the rest automatically:
 
-## Step 2: Connect
+- Installs the Relay add-on
+- Installs **Tailscale** (the free, private link between your two PCs) if you don't have it
+- Fixes common connection problems (outdated security settings, blocked DNS)
+- Asks for Administrator so it can fix things for you
 
-**If you want to use your friend's Claude**
+When it's done, **fully quit and reopen Claude** (right-click its icon near the clock → Quit), then open a Code chat and type:
 
-1. In the panel, click **Use my friend's Claude**.
-2. Follow the steps in the panel. They end with a message to send to your friend.
-3. Your friend reads you a number. If it matches the one in your panel, click **Yes, it matches**.
+```
+/friend
+```
 
-**If your friend wants to use yours**
+A panel opens and walks you through connecting. Both friends install the same way.
 
-1. They send you a message. Copy the line in it that starts with `/friend` and paste it into a Claude Code chat.
-2. Choose what they can do: **Allow everything**, or **Only let them watch this chat**.
-3. Read them the number you see.
+> If anything can't finish automatically, the installer leaves a folder on your Desktop with simple step-by-step instructions. You're never left stuck.
 
-That's it. Next time it connects by itself.
+---
 
-## Good to know
+## What you can do
 
-- **"Allow everything" means a lot.** Your friend can see all your Claude Code chats, send messages, and approve commands. That lets them change files and run programs on your PC through Claude, even while you're away. It uses your Claude plan. Only allow someone you really trust.
-- **You can stop any time.** Use the buttons above your message box: hide a chat, only let them watch, or disconnect.
-- **The PC being used has to be on**, with the Claude app open and at least one Code chat open. The other person needs a chat open too.
-- **Older chats can be read, not written in.** To write in one, the person whose PC it's on opens it first.
-- **It's private.** Everything goes straight between your two PCs. No passwords or sign-ins are shared.
+- See all of your friend's Claude chats, live
+- Type messages, approve or deny what Claude does, change model and effort
+- Browse and read files in their project
+- Live cursors, emoji reactions, "is typing" indicators
+- Notifications with sounds, Do Not Disturb, per-chat mute
+- Weekly and hourly usage limits at a glance
+- Works even when your friend is away
 
-## If something doesn't work
+You stay in control: the person hosting chooses whether a friend gets full control or can only watch, and can pause or disconnect at any time with the buttons above their message box.
 
-- **"First, get Tailscale" keeps showing:** click the Tailscale icon near the clock and check that it says Connected. Turn off other VPNs, such as Cloudflare WARP, then restart the PC.
-- **Windows asks about relay-host:** click **Allow**. That's the small program in this add-on that lets your friend's PC reach yours.
-- **Your friend's PC doesn't answer:** check that they accepted your Tailscale share, and that both of you have Claude open.
-- **The link ran out:** each one works once, for one hour. Click **Copy the steps for my friend** again.
+---
 
-## Remove it
+## Troubleshooting
 
-Disconnect in the panel, then delete the `relay-share` folder from `.claude\skills` in your user folder.
+**`/friend` isn't a command** — You need to *fully* quit and reopen Claude (right-click its icon near the clock → Quit), not just open a new chat.
 
-This is a hobby project. It isn't made by or connected to Anthropic.
+**Can't reach GitHub / sites won't load** — Your internet provider may be blocking them. Open **Terminal (Admin)** and run the install command again; it can switch you to a reliable public DNS, which also fixes other blocked sites.
 
-## What's in this repository
+**Antivirus flagged something** — The small connection program (`relay-host.exe`) is sometimes flagged by mistake. It isn't a virus. The add-on tries to clear this automatically; if not, the install command (run as Administrator) adds an exclusion for it.
 
-- `addon/relay-share.zip`: the add-on, ready to use.
-- `packages/claude-share-mod`: its code. The small program inside it (`relay-host.exe`) is built from `crates/relay-host` with `node tools/share-zip.mjs`.
-- Everything else belongs to an older, separate Relay app. You don't need it.
+**Your friend can't see your PC** — Both of you need Tailscale installed and signed in, both PCs on, and Claude open on both. The `/friend` panel's **More → Check the connection** tells you exactly what's wrong.
+
+---
+
+## For developers
+
+This repo holds the add-on (`packages/claude-share-mod`), the local connection program (`crates/relay-host`), and the installer (`install.ps1`). To rebuild the add-on bundle: `node tools/share-zip.mjs`.
+
+The add-on installs through Claude's plugin marketplace:
+
+```
+/plugin install relay-share --marketplace emburwastaken/claude-relay
+```

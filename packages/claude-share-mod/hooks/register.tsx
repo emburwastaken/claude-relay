@@ -1,5 +1,5 @@
 import { atom, memberOf, read } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { Mark, Point } from '../types'
 import { hideAll } from './answers'
@@ -13,6 +13,18 @@ const rules = atom({ plugin: 'relay-share', key: 'rules' } as const, RULES, { sh
 const points = atom({ plugin: 'relay-share', key: 'points' } as const, [] as Mark[])
 const view = atom({ plugin: 'relay-share', key: 'view' } as const, null, { shape: 'share-1' })
 
+// Keeps a small, always-visible line in Claude's status bar so sharing feels like a built-in feature,
+// not a side panel you have to open. Cleared when nothing is connected.
+async function presence($: EngineInterface): Promise<void> {
+  const v = await read($, view)
+  if (!v) return void $.ui.status(undefined)
+  const who = v.host || 'your friend'
+  if (v.status === 'on') $.ui.status(`Relay · ${who} ${v.isPaused ? 'paused' : !v.isShown ? 'off this chat' : v.isFull ? 'has control' : 'watching'}`)
+  else if (v.status === 'pending') $.ui.status(`Relay · share code ${v.number}`)
+  else if (v.status === 'ask') $.ui.status('Relay · a friend wants to connect')
+  else $.ui.status(`Relay · reconnecting to ${who}`)
+}
+
 export const register: Register = on => {
   friend(on)
   on('session.start', async ($, e, next) => {
@@ -20,6 +32,7 @@ export const register: Register = on => {
     $.clock.every(2500, () => void tick($))
     $.clock.every(1200, () => void pull($))
     $.clock.every(2000, () => void look($))
+    $.clock.every(3000, () => void presence($))
     return next(e)
   })
 
