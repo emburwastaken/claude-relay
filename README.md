@@ -41,17 +41,35 @@ A panel opens and walks you through connecting. Both friends install the same wa
 
 ## What you can do
 
-- See all of your friend's Claude chats, live
+- See all of your friend's Claude chats, live — read along as Claude works
 - Type messages, approve or deny what Claude does, change model and effort
-- Browse and read files in their project
+- Let safe, read-only steps (Read, Grep, Glob) approve automatically if you want
+- Browse, **search inside** and read files in their project; save a file to your own PC
 - See what your friend is typing, live, as they type it (with "show more" for long messages)
-- See pictures shared in a chat
-- Live cursors (on by default) and emoji reactions
-- Notifications with sounds, Do Not Disturb, per-chat mute
-- Weekly and hourly usage limits at a glance
+- See pictures shared in a chat — or turn them off to save data
+- Live cursors (on by default), emoji reactions, and a friend avatar
 - Works even when your friend is away
 
-You stay in control: the person hosting chooses whether a friend gets full control or can only watch, and can pause or disconnect at any time with the buttons above their message box.
+**Finding your way around:**
+
+- Unread dots, an "only the chats that need me" filter, and find-a-chat-by-name
+- "Show more" on long replies, a "~N min read" estimate, and a "new since you looked" line
+- A shared to-do list and a shared notepad you both edit
+- "Catch me up" to summarise a chat you've been away from, and "edited here" to see what changed
+
+**Settings that keep it comfortable:**
+
+- Notifications with sounds and Do Not Disturb; per-chat level (everything / only approvals / nothing)
+- Data saver and an adjustable refresh rate for slower connections; reduce-motion and compact views
+- Weekly and hourly usage limits at a glance
+
+You stay in control: the person hosting chooses whether a friend gets full control or can only watch, can keep pictures private, set time and message limits, hide a project, and pause or disconnect at any time with the buttons above their message box.
+
+---
+
+## Staying up to date
+
+When a new version is out, Relay shows an **Update ready** notice with a one-click **Update now** button (there's also a "copy the command" option). Click it, then fully restart Claude. You can always reinstall with the one command above, too.
 
 ---
 
