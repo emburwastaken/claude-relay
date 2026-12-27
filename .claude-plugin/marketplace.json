@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "claude-relay",
+  "description": "Use Claude Code together with a friend",
+  "owner": {
+    "name": "emburwastaken"
+  },
+  "plugins": [
+    {
+      "name": "relay-share",
+      "source": "./packages/claude-share-mod",
+      "description": "Use Claude Code together with a friend: see their chats, send messages and approve things from your own Claude."
+    }
+  ]
+}
