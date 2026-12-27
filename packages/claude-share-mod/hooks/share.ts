@@ -155,7 +155,7 @@ async function chat($: $): Promise<{ title: string; messages: { role: string; co
   while (messages.length > 1 && JSON.stringify(messages).length > 2_000_000) messages.splice(0, Math.ceil(messages.length / 4))
   const first = messages.find(m => m.role === 'user')?.content.find(b => b.type === 'text')?.text
   const safe: { role: string; content: Block[] }[] = []
-  for (const m of messages) { let c = await hideAll($, m.content); if (r.noImages) c = c.map(b => b.type === 'image' ? { type: 'text', text: '[picture hidden]' } : b); safe.push({ role: m.role, content: c }) }
+  for (const m of messages) { let c = await hideAll($, m.content); if (r.noImages) c = c.map((b: Block) => b.type === 'image' ? { type: 'text', text: '[picture hidden]' } : b); safe.push({ role: m.role, content: c }) }
   return { title: (await hide($, String(first ?? '').split('\n')[0]!.slice(0, 80))) || 'New chat', messages: safe }
 }
 

@@ -19,6 +19,9 @@ const DNSFIX = "Get-NetIPConfiguration | ? {$_.IPv4DefaultGateway -and $_.NetAda
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="58" fill="#cf6646"/><g transform="translate(7 5)"><path d="M116.8 117.4L130.6 190.2L118.1 195.0L108.9 118.5ZM112.7 119.2L84.9 176.9L73.8 174.3L105.7 115.4ZM108.7 118.4L47.7 156.8L38.2 146.0L104.8 111.4ZM105.6 115.4L39.7 110.9L37.9 99.7L106.5 107.4ZM104.8 111.3L45.1 67.5L51.0 55.5L109.9 105.1ZM106.3 107.5L82.5 43.8L93.0 37.2L114.0 105.1ZM109.8 105.1L127.4 31.1L140.7 31.8L117.5 107.3ZM113.8 105.0L161.2 59.0L170.7 65.2L119.1 111.0ZM117.3 107.1L187.9 92.4L192.9 104.8L118.6 115.0Z" fill="#fffaf3" stroke="#fffaf3" stroke-width="7" stroke-linejoin="round"/><path d="M130 130l24 82 18-34 36-14Z" fill="#fffaf3" stroke="#fffaf3" stroke-width="10" stroke-linejoin="round"/></g></svg>'
 // Read-only tools that auto-approve can safely allow (no writes, no commands).
 const SAFE_READS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead'])
+// A stable, friendly colour for someone's presence avatar, picked from their name.
+const AVATAR_COLORS = ['#cf6646', '#2f7f86', '#7a63c4', '#c47a3d', '#4a8a52', '#b1507e']
+const colorOf = (name: string): string => AVATAR_COLORS[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR_COLORS.length]!
 // Short per-tab tips shown by the "?" button, so people aren't lost.
 const TIPS: Record<Friend['tab'], string[]> = {
   chat: ['Type at the bottom to message their Claude.', 'When Claude needs an OK, Approve/Deny buttons appear here.', 'Click a message for reactions, reply, pin and copy.', '"↓ Latest" jumps to the newest message.'],
@@ -337,7 +340,7 @@ export async function look($: $): Promise<void> {
       if (live.up.has(d) && live.up.get(d) !== is) $.ui.toast(is ? `${name} is online` : `${name}'s PC stopped answering`)
       live.up.set(d, is)
     }
-    const at = was.at || (chats.find(c => c.live)?.id ?? '')
+    const at = was.at || (chats.find(c => c.asks.length)?.id ?? chats.find(c => c.live)?.id ?? '')
     const next: Partial<Friend> = { waiting, chats, at }
     const today = new Date().toDateString()
     const p2 = await read($, prefs)
@@ -719,6 +722,7 @@ export function friend(on: On): void {
             {TIPS[now.tab].map((t, i) => <Text key={`tip-${i}`} dimColor>• {t}</Text>)}
           </Box>
         )}
+        {chat?.friend && <Box gap="xs" alignItems="center"><Box backgroundColor={colorOf(who)} paddingX="xs"><Text>{(who[0] ?? '?').toUpperCase()}</Text></Box><Text dimColor>Connected with {who}{them && !them.isAway && them.chat ? ' · here now' : them?.isAway ? ' · away' : ''}</Text></Box>}
         {now.tab !== 'more' && (now.chats.length + now.past.length) > 6 && <Input key="chatfind" placeholder="Find a chat by name" submitLabel="find" value={now.chatFind} onSubmit={text => void set($, { chatFind: text.trim() })} />}
         {now.tab !== 'more' && now.chats.length > 1 && <Box gap="sm" flexWrap="wrap" alignItems="center">
           <Button key="needsme" label={now.onlyAsks ? 'Show all chats' : 'Only ones needing me'} variant={now.onlyAsks ? 'primary' : undefined} onPress={() => void set($, { onlyAsks: !now.onlyAsks })} />
@@ -861,6 +865,8 @@ export function friend(on: On): void {
             {facts !== '' && <Text dimColor size="footnote">{facts}</Text>}
             {(() => { const last = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; return last ? <Text dimColor size="footnote">Last message {timeOf(last, time)}</Text> : null })()}
             {(() => { const files = [...new Set((now.lines ?? []).filter(l => l.who === 'tool').map(l => /^(?:Edit|Write|MultiEdit|NotebookEdit|Update) (.+)$/.exec(l.text)?.[1]).filter(Boolean).map(p => p!.split(/[\\/]/).pop()!))].slice(0, 10); return files.length ? <Text dimColor size="footnote">✎ Edited here: {files.join(', ')}</Text> : null })()}
+            {(() => { const busy = now.chats.filter(c => c.live && c.state !== 'idle' && c.id !== now.at).map(c => nameOf(c, p)); return busy.length ? <Text dimColor size="footnote">⚡ Also working: {busy.join(', ')}</Text> : null })()}
+            {canWrite && (() => { const seenAt = p.seen[now.at] ?? 0; const newCount = seenAt ? (now.lines ?? []).filter(l => l.ts && l.ts > seenAt && l.who !== 'tool').length : 0; return newCount >= 3 ? <Button key="catchup" label={`Catch me up (${newCount} new)`} onPress={() => void send($, chat!, 'Catch me up: in 3-4 short sentences, summarise what you have done in this chat since my last message.')} /> : null })()}
             {limits.length > 0 && !p.isCompact && <Box gap="md" flexWrap="wrap">{limits.map(l => <Progress key={`lim-${l.kind}`} label={l.kind === 'five_hour' ? '5h' : l.kind === 'seven_day' ? 'Week' : l.kind} value={l.used} max={100} valueText={`${l.used}%`} />)}</Box>}
             {limits.some(l => l.used >= 80) && <Text color="warning" size="footnote">{limits.find(l => l.used >= 80)!.kind === 'seven_day' ? 'Weekly' : 'Hourly'} limit nearly full ({limits.find(l => l.used >= 80)!.used}%). Messages may stop going through soon.</Text>}
             {(now.queue?.length ?? 0) > 0 && <Box gap="sm" alignItems="center"><Text color="warning">{now.queue!.length} message{now.queue!.length > 1 ? 's' : ''} queued (waiting for connection)</Text><Button key="retry" label="Try sending now" onPress={() => void flushQueue($)} /></Box>}

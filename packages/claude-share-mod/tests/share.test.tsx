@@ -270,6 +270,14 @@ test('the sharer panel has a do-not-share-pictures toggle', async ($, on) => {
   await ui.unmount()
 })
 
+test('the connected view shows a presence line for the friend', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({}) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Connected with Sky/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)
