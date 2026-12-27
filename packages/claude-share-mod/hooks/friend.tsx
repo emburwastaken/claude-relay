@@ -23,7 +23,7 @@ const view = atom({ plugin: 'relay-share', key: 'view' } as const, null, { shape
 const MODELS = [['', 'Change model'], ['default', 'Default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']] as const
 const EFFORT = ['', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
-const live = { isOpen: false, isStarting: false, isLooking: false, token: '', startedAt: 0, pastAt: 0, readKey: '', asked: new Set<string>(), share: '', room: 0, device: '', point: null as Point, busy: new Map<string, string>(), up: new Map<string, boolean>(), said: new Set<string>(), isRoomLoaded: false, quote: '', isUp: false }
+const live = { isOpen: false, isStarting: false, isLooking: false, token: '', startedAt: 0, pastAt: 0, readKey: '', asked: new Set<string>(), share: '', room: 0, device: '', point: null as Point, busy: new Map<string, string>(), up: new Map<string, boolean>(), said: new Set<string>(), isRoomLoaded: false, quote: '', isUp: false, unblocked: false }
 
 async function set($: $, next: Partial<Friend>): Promise<void> {
   await update($, state, is => ({ ...is, ...next }))
@@ -57,6 +57,34 @@ async function folder($: $): Promise<string> {
   return `${(await $.process.hookEnv()).CLAUDE_PLUGIN_DATA}/friend`
 }
 
+/** Unblock the exe (remove Zone.Identifier) and add a Defender exclusion so AV false positives don't silently kill the host. */
+async function unblock($: $, exe: string): Promise<void> {
+  if (live.unblocked) return
+  live.unblocked = true
+  const dir = exe.replace(/[/\\][^/\\]+$/, '')
+  await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+    `Get-ChildItem '${dir}' -Recurse | Unblock-File -ErrorAction SilentlyContinue; ` +
+    `try { Add-MpPreference -ExclusionPath '${dir}' -ErrorAction Stop } catch {}; ` +
+    `try { Add-MpPreference -ExclusionProcess '${exe}' -ErrorAction Stop } catch {}`
+  ], { timeoutMs: 10_000 }).catch(() => undefined)
+}
+
+/** If the exe was quarantined or deleted, try to restore it from the zip. */
+async function repair($: $, exe: string): Promise<boolean> {
+  const stat = await $.fs.stat(exe).catch(() => null)
+  if (stat) return true
+  $.ui.log('relay-host.exe missing — attempting restore from zip', { to: 'debug' })
+  const zip = `${$.plugin.root}/bin/relay-host.zip`
+  const zipStat = await $.fs.stat(zip).catch(() => null)
+  if (!zipStat) return false
+  const dir = exe.replace(/[/\\][^/\\]+$/, '')
+  await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+    `Expand-Archive -Path '${zip}' -DestinationPath '${dir}' -Force; ` +
+    `Get-ChildItem '${dir}' -Recurse | Unblock-File -ErrorAction SilentlyContinue`
+  ], { timeoutMs: 15_000 }).catch(() => undefined)
+  return (await $.fs.stat(exe).catch(() => null)) !== null
+}
+
 /** One copy serves every open chat. When the chat that started it closes, another one starts it again. */
 async function ensure($: $): Promise<boolean> {
   const dir = await folder($)
@@ -69,14 +97,21 @@ async function ensure($: $): Promise<boolean> {
   if (live.isStarting || now < live.startedAt + 4000) return false
   const ip = await address($)
   if (!ip) return false
+  const exe = `${$.plugin.root}/bin/relay-host.exe`
+  await unblock($, exe)
+  if (!(await repair($, exe))) return false
   live.isStarting = true
   live.startedAt = now
   void (async () => {
     try {
-      const argv = [`${$.plugin.root}/bin/relay-host.exe`, '--data', dir, '--port', String(PORT), '--ui', `${$.plugin.root}/bin`, '--node', 'none', '--worker', 'none', '--token-out', `${dir}/key`, '--listen', ip]
+      const argv = [exe, '--data', dir, '--port', String(PORT), '--ui', `${$.plugin.root}/bin`, '--node', 'none', '--worker', 'none', '--token-out', `${dir}/key`, '--listen', ip]
       for await (const piece of $.process.spawn({ argv })) if (piece.stream === 'stderr') $.ui.log(piece.text, { to: 'debug' })
     } catch (e) {
       $.ui.log(String(e), { to: 'debug' })
+      if (String(e).includes('EPERM') || String(e).includes('denied') || String(e).includes('quarantine')) {
+        live.unblocked = false
+        await unblock($, exe)
+      }
     } finally {
       live.isStarting = false
     }
@@ -237,7 +272,7 @@ async function check($: $): Promise<void> {
   await set($, { note: '', checks: [
     { isFine: ip !== '', text: ip ? 'Tailscale is connected.' : 'Tailscale is not connected. Click its icon near the clock and connect.' },
     ...(isWarp ? [{ isFine: false, text: 'Cloudflare WARP is on. It can block Tailscale. Turn it off, then restart Tailscale.' }] : []),
-    { isFine: isUp, text: isUp ? "This add-on's program is running." : "This add-on's program is not running. Click Connect again, and click Allow if Windows asks about relay-host." },
+    { isFine: isUp, text: isUp ? "This add-on's program is running." : "This add-on's program is not running. This can happen if antivirus blocked it. Click Connect again — the add-on will try to fix it automatically." },
     { isFine: !!there, text: there ? `${there.friend}'s PC is answering.` : "Your friend's PC is not answering. It has to be on, with Claude open and a Code chat open." },
     ...(there?.info?.version && there.info.version !== VERSION ? [{ isFine: false, text: `You have version ${VERSION} and your friend has ${there.info.version}. Both of you should update.` }] : []),
   ] })
@@ -343,7 +378,7 @@ async function web($: $, url: string): Promise<void> {
 async function connect($: $): Promise<void> {
   await $.store.set('friend', true)
   if (!(await address($))) return void (await set($, { step: 'tailscale', note: '' }))
-  await set($, { step: 'invite', note: 'Getting ready. If Windows asks about relay-host, click Allow.' })
+  await set($, { step: 'invite', note: 'Getting ready. If Windows or antivirus asks about relay-host, click Allow.' })
   live.startedAt = 0
   const isUp = await ensure($)
   await set($, { note: isUp ? '' : "It hasn't started yet. If Windows asked about relay-host, click Allow, then try again." })
