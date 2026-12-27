@@ -309,6 +309,14 @@ test('an available update shows a one-click Update now button', async ($, on) =>
   await ui.unmount()
 })
 
+test('the logo is a tappable brand element', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({}) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'brand' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)

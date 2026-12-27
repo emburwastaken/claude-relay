@@ -40,7 +40,7 @@ const view = atom({ plugin: 'relay-share', key: 'view' } as const, null, { shape
 const MODELS = [['', 'Change model'], ['default', 'Default'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']] as const
 const EFFORT = ['', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
-const live = { isOpen: false, isStarting: false, isLooking: false, token: '', startedAt: 0, pastAt: 0, readKey: '', asked: new Set<string>(), share: '', room: 0, device: '', point: null as Point, busy: new Map<string, string>(), up: new Map<string, boolean>(), said: new Set<string>(), isRoomLoaded: false, quote: '', isUp: false, unblocked: false, lastLook: 0, updAt: 0 }
+const live = { isOpen: false, isStarting: false, isLooking: false, token: '', startedAt: 0, pastAt: 0, readKey: '', asked: new Set<string>(), share: '', room: 0, device: '', point: null as Point, busy: new Map<string, string>(), up: new Map<string, boolean>(), said: new Set<string>(), isRoomLoaded: false, quote: '', isUp: false, unblocked: false, lastLook: 0, updAt: 0, logoTaps: 0 }
 
 async function set($: $, next: Partial<Friend>): Promise<void> {
   await update($, state, is => ({ ...is, ...next }))
@@ -359,7 +359,11 @@ export async function look($: $): Promise<void> {
     const next: Partial<Friend> = { waiting, chats, at }
     const today = new Date().toDateString()
     const p2 = await read($, prefs)
-    if (p2.lastDay !== today && chats.some(c => c.live)) await setPrefs($, { lastDay: today, streak: p2.lastDay ? p2.streak + 1 : 1 })
+    if (p2.lastDay !== today && chats.some(c => c.live)) {
+      const streak = p2.lastDay ? p2.streak + 1 : 1
+      await setPrefs($, { lastDay: today, streak })
+      $.ui.toast(p2.lastDay ? `Welcome back! ${'🔥'.repeat(Math.min(5, streak))} ${streak} day${streak > 1 ? 's' : ''} in a row.` : '🎉 You are connected! Have fun working together.')
+    }
     if (isJoined && (was.step === 'start' || was.step === 'invite' || was.step === 'tailscale')) next.step = 'chat'
     live.device = at.split('~')[0] || chats[0]?.id.split('~')[0] || ''
     if (live.device) { await roomSync($); await flushQueue($) }
@@ -459,8 +463,11 @@ async function send($: $, chat: Open, text: string): Promise<void> {
   if (!text.trim()) return
   const quote = text.startsWith('/') ? '' : live.quote
   const ok = await act($, () => host($, 'POST', `/api/friends/chat/${encodeURIComponent(chat.id)}`, { text: quote + text }))
-  if (ok) { live.quote = '' }
-  else {
+  if (ok) {
+    live.quote = ''
+    const pr = await read($, prefs); const n = pr.together + 1; await setPrefs($, { together: n })
+    if ([10, 50, 100, 500, 1000, 5000].includes(n)) $.ui.toast(`🎉 ${n} messages together with your friend!`)
+  } else {
     const q = (await read($, state)).queue
     if (q.length < 20) await set($, { queue: [...q, `${chat.id}\t${quote}${text}`], note: "Queued — it'll send when the connection is back." })
   }
@@ -503,9 +510,10 @@ export function friend(on: On): void {
     const { Box, Button, Client, Code, Image, Input, Markdown, Progress, Select, Text } = els
     // The Relay mark at the top of the panel, so it feels like the app. SVG only on surfaces that draw it (desktop); a small glyph on the terminal.
     const Svg = (els as { Svg?: typeof Box }).Svg
-    const brand = Svg
+    const brandInner = Svg
       ? <Box gap="sm" alignItems="center"><Svg {...({ source: LOGO, alt: 'Claude Relay', width: 20, height: 20 } as any)} /><Text weight="semibold">Claude Relay</Text></Box>
       : <Text weight="semibold" color="#cf6646">◆ Claude Relay</Text>
+    const brand = <Button key="brand" plain onPress={() => { live.logoTaps++; if (live.logoTaps >= 5) { live.logoTaps = 0; $.ui.toast('✨ Thanks for using Claude Relay — made with care. ✨') } }}>{brandInner}</Button>
     const now = await read($, state)
     live.isOpen = true
     const note = now.note !== '' && <Text color="warning">{now.note}</Text>
@@ -746,7 +754,7 @@ export function friend(on: On): void {
             {TIPS[now.tab].map((t, i) => <Text key={`tip-${i}`} dimColor>• {t}</Text>)}
           </Box>
         )}
-        {chat?.friend && <Box gap="xs" alignItems="center"><Box backgroundColor={colorOf(who)} paddingX="xs"><Text>{(who[0] ?? '?').toUpperCase()}</Text></Box><Text dimColor>Connected with {who}{them && !them.isAway && them.chat ? ' · here now' : them?.isAway ? ' · away' : ''}</Text></Box>}
+        {chat?.friend && <Box gap="xs" alignItems="center"><Box backgroundColor={colorOf(who)} paddingX="xs"><Text>{(who[0] ?? '?').toUpperCase()}</Text></Box><Text dimColor>Connected with {who}{them && !them.isAway && them.chat ? ' · here now' : them?.isAway ? ' · away' : ''}{p.streak > 1 ? `  ${'🔥'.repeat(Math.min(5, p.streak))} ${p.streak}` : ''}</Text></Box>}
         {now.tab !== 'more' && (now.chats.length + now.past.length) > 6 && <Input key="chatfind" placeholder="Find a chat by name" submitLabel="find" value={now.chatFind} onSubmit={text => void set($, { chatFind: text.trim() })} />}
         {now.tab !== 'more' && now.chats.length > 1 && <Box gap="sm" flexWrap="wrap" alignItems="center">
           <Button key="needsme" label={now.onlyAsks ? 'Show all chats' : 'Only ones needing me'} variant={now.onlyAsks ? 'primary' : undefined} onPress={() => void set($, { onlyAsks: !now.onlyAsks })} />
@@ -972,7 +980,7 @@ export function friend(on: On): void {
             {chat && chat.queued > 0 && <Text dimColor>Sending</Text>}
             {note}
             {chat?.live && !chat.canSend && <Text dimColor>{who} lets you watch. To write here, they click Allow everything in their Claude.</Text>}
-            {canWrite && <Input key="say" rows={3} placeholder={`Message ${who}'s Claude`} submitLabel="send" value="" onInput={v => { mine.draft = v.slice(0, 2000) }} onSubmit={text => { mine.draft = ''; void send($, chat, text) }} />}
+            {canWrite && <Input key="say" rows={3} placeholder={`Message ${who}'s Claude`} submitLabel="send" value="" onInput={v => { mine.draft = v.slice(0, 2000) }} onSubmit={text => { mine.draft = ''; const t = text.trim().toLowerCase(); if (t === 'gg') { void share($, { do: 'add', kind: 'wave', text: '🎆 gg!' }); $.ui.toast('🎆 gg!'); return } if (t === '/dance') { $.ui.toast('🎵 dance party! 🎶'); return } void send($, chat, text) }} />}
             {canWrite && (
               <Box gap="sm" flexWrap="wrap">
                 {chat.state !== 'idle' && <Button key="stop" label="Stop" onPress={() => void act($, () => host($, 'POST', `/api/friends/chat/${encodeURIComponent(chat.id)}/stop`))} />}
