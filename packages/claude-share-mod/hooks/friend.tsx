@@ -24,7 +24,7 @@ const TIPS: Record<Friend['tab'], string[]> = {
   files: ["Browse the project and open files.", "See what changed, or a file's history.", 'Send a file from your PC by pasting its path.'],
   more: ['Turn notifications, sounds and Do Not Disturb on or off.', 'Reduce motion turns off animations and live cursors.', 'Check the connection if something seems off.'],
 }
-const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0, openDraft: false, showHelp: false }
+const EMPTY: Friend = { step: 'start', tab: 'chat', waiting: [], chats: [], past: [], at: '', lines: null, picked: {}, note: '', chosen: '', find: '', list: 'todo', files: null, checks: null, isSure: '', update: '', queue: [], ping: 0, openDraft: false, showHelp: false, openKeys: [] }
 const state = atom({ plugin: 'relay-share', key: 'friend' } as const, EMPTY, { shape: 'friend-2' })
 const room = atom({ plugin: 'relay-share', key: 'room' } as const, ROOM, { shape: 'room-1' })
 const prefs = atom({ plugin: 'relay-share', key: 'prefs' } as const, PREFS, { shape: 'prefs-1' })
@@ -706,7 +706,7 @@ export function friend(on: On): void {
             {TIPS[now.tab].map((t, i) => <Text key={`tip-${i}`} dimColor>• {t}</Text>)}
           </Box>
         )}
-        {now.tab !== 'more' && options.length > 0 && <Select key="chat" label="Chat" options={options} value={now.at} onSelect={async id => { live.readKey = ''; live.quote = ''; await set($, { at: id, lines: null, note: '', chosen: '', find: '', files: null }); await look($) }} />}
+        {now.tab !== 'more' && options.length > 0 && <Select key="chat" label="Chat" options={options} value={now.at} onSelect={async id => { const newest = (now.lines ?? []).filter(l => l.ts).slice(-1)[0]?.ts; if (now.at && newest) await setPrefs($, { seen: { ...p.seen, [now.at]: newest } }); live.readKey = ''; live.quote = ''; await set($, { at: id, lines: null, note: '', chosen: '', find: '', files: null }); await look($) }} />}
         <Text dimColor>
           {!options.length ? "Connected. Your friend's chats show up here when they have a Code chat open in Claude."
             : !chat ? `An earlier chat on ${who}'s PC. To write in it, ask them to open it in Claude.`
@@ -844,14 +844,28 @@ export function friend(on: On): void {
             {now.at !== '' && !now.lines && <Text dimColor>Loading the chat</Text>}
             {needle !== '' && !lines.length && <Text dimColor>Nothing found. Clear the search to see everything.</Text>}
             {chat && chat.asks.length > 1 && <Button key="allow-all" label={`Allow all ${chat.asks.length} requests`} variant="primary" onPress={async () => { for (const a of chat.asks) if (!a.risk && !a.questions.length) await answer($, chat, a, true); await look($) }} />}
-            {lines.map((l, n) => l.who === 'tool' ? <Text dimColor size="footnote" wrap="truncate-end">{l.text}</Text> : (
-              <Box flexDirection="column" gap="xs">
+            {(() => {
+              // "New since you looked" divider: lastSeen is the newest message we'd recorded last time this chat was open.
+              const lastSeen = p.seen[now.at] ?? 0
+              const firstNew = lastSeen > 0 ? lines.findIndex(l => (l.ts ?? 0) > lastSeen) : -1
+              return lines.map((l, n) => {
+              const divider = n === firstNew && firstNew > 0 ? <Box key={`nd-${n}`} paddingY="xs"><Text color="info">— new since you looked —</Text></Box> : null
+              if (l.who === 'tool') return [divider, <Text key={`tl-${n}`} dimColor size="footnote" wrap="truncate-end">{l.text}</Text>]
+              const mkey = l.k || `i${n}`
+              const long = !l.png && l.text.length > 800
+              const open = (now.openKeys ?? []).includes(mkey)
+              const shown = long && !open ? l.text.slice(0, 800) + '…' : l.text
+              const useMd = l.who === 'claude' || /```/.test(l.text)
+              const mins = l.who === 'claude' ? Math.round(l.text.trim().split(/\s+/).length / 200) : 0
+              return [divider, (
+              <Box key={`msg-${n}`} flexDirection="column" gap="xs">
                 <Box {...(l.who === 'person' ? { backgroundColor: 'userMessageBackground', padding: 'sm' as const } : {})}>
-                  {l.ts && <Text dimColor size="footnote">{timeOf(l.ts, time)}</Text>}
-                  {l.png ? <Image source={{ png: l.png }} columns={Math.min(40, e.props.bodyColumns - 6)} rows={14} alt="shared image" /> : l.who === 'claude' ? <Markdown text={l.text} /> : <Text>{l.text}</Text>}
+                  {l.ts && <Text dimColor size="footnote">{timeOf(l.ts, time)}{mins >= 2 ? `  ·  ~${mins} min read` : ''}</Text>}
+                  {l.png ? <Image source={{ png: l.png }} columns={Math.min(40, e.props.bodyColumns - 6)} rows={14} alt="shared image" /> : useMd ? <Markdown text={shown} /> : <Text>{shown}</Text>}
                   {p.hasCursors && !p.reduceMotion && l.k !== '' && canWrite && <Box position="absolute" top={0} left={0} width="100%" height="100%"><Client key={`t-${n}`} module="./track.tsx" props={{ k: l.k }} width="100%" height="100%" /></Box>}
                   {isOnePointed(l.k) && <Box position="absolute" top={0} left={Math.round((them!.point!.x) * Math.max(0, e.props.bodyColumns - who.length - 8))}><Client key={`c-${n}`} module="./cursor.tsx" props={{ name: who, color: chat?.friend ? '#2f7f86' : '#777777' }} /></Box>}
                 </Box>
+                {long && <Button key={`more-${n}`} label={open ? 'Show less' : `Show more (${Math.ceil((l.text.length - 800) / 1000)}k more)`} onPress={() => void set($, { openKeys: open ? (now.openKeys ?? []).filter(k => k !== mkey) : [...(now.openKeys ?? []), mkey].slice(-200) })} />}
                 {faces(l.k)}
                 {now.chosen === l.k && l.k !== '' && (
                   <Box gap="sm" flexWrap="wrap">
@@ -862,9 +876,9 @@ export function friend(on: On): void {
                     <Button key={`fwd-${n}`} label="Forward" onPress={async e2 => { await $.ui.copy({ text: l.text, surface: e2.surface }); $.ui.toast('Copied. Switch to another chat and paste it.'); await set($, { chosen: '' }) }} />
                   </Box>
                 )}
-                {!p.hasCursors && l.k !== '' && now.chosen !== l.k && canWrite && n >= lines.length - 6 && <Button key={`m-${n}`} label="…" onPress={() => void chosen($, l.k)} />}
+                {!p.hasCursors && l.k !== '' && now.chosen !== l.k && canWrite && n >= lines.length - 6 && <Button key={`dots-${n}`} label="…" onPress={() => void chosen($, l.k)} />}
               </Box>
-            ))}
+            )] }) })()}
             {chat?.asks.map(a => (
               <Box flexDirection="column" gap="sm" borderStyle="round" borderColor={a.risk ? 'error' : 'warning'} padding="sm">
                 {a.questions.length === 0 && <Text weight="semibold">{a.tool === 'ExitPlanMode' ? 'Approve this plan?' : `Allow ${a.tool} on ${who}'s PC?`}</Text>}

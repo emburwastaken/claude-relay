@@ -200,6 +200,26 @@ test('reduce-motion toggle is in settings and a jump button shows with many mess
   await ui.unmount()
 })
 
+test('a long message collapses with show more; a short one does not', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ lines: [{ who: 'claude', text: 'y'.repeat(1200), k: 'k1' }] }) }
+  engine(on, state, [])
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'more-0' })).toBeDefined()
+  await ui.unmount()
+  state.friend = friend({ lines: [{ who: 'claude', text: 'short', k: 'k2' }] }) as any
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'more-0' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a long reply shows a read-time estimate', async ($, on) => {
+  const state = { view: null as any, conn: null as any, friend: friend({ lines: [{ who: 'claude', text: 'word '.repeat(500), k: 'k1', ts: 1_800_000_000_000 }] }) }
+  engine(on, state, [])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /min read/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('disconnect asks for a second tap to confirm', async ($, on) => {
   const state = { view: null as any, conn: null as any, friend: friend({ tab: 'more' }) }, calls: any[] = []
   engine(on, state, calls)
