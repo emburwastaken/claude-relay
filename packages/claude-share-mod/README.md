@@ -14,14 +14,14 @@ It all happens inside the Claude app on Windows. There's no other app to learn.
 Right-click the **Start button**, click **Terminal** or **Windows PowerShell**, then paste this one command and press Enter:
 
 ```powershell
-$c=(Get-Command claude -EA SilentlyContinue).Source; if(-not $c){$c=(Get-ChildItem "$env:LOCALAPPDATA\Claude-Data" -Recurse -Filter claude.exe -EA SilentlyContinue|Sort-Object LastWriteTime -Descending|Select-Object -First 1).FullName}; if(-not $c){Write-Host 'Claude Code not found - install it from claude.ai/code first';return}; & $c plugin install relay-share --marketplace emburwastaken/claude-relay -y; try{Add-MpPreference -ExclusionPath "$env:USERPROFILE\.claude\plugins\cache\claude-relay" -EA Stop}catch{}; Write-Host 'Done! Fully restart Claude Code, then type /friend'
+irm 'https://raw.githubusercontent.com/emburwastaken/claude-relay/main/install.ps1' | iex
 ```
 
-This installs both the add-on and the small program that runs the connection.
+This installs both the add-on and the small program that runs the connection. If it can't finish automatically, it saves the files to a folder on your Desktop with a text file explaining the few manual steps.
 
 When it says **Done!**, fully quit the Claude app (right-click its icon near the clock → Quit) and open it again. Then start a chat and type `/friend`.
 
-You can also run it as a single step inside Claude Code 2.1.275 or later:
+You can also install it in one step inside Claude Code 2.1.275 or later:
 
 ```
 /plugin install relay-share --marketplace emburwastaken/claude-relay
