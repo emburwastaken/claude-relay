@@ -15,7 +15,7 @@ export function useAct() {
   const act = async (f: () => Promise<unknown>, done = "") => { if (busy) return false; setBusy(true); setNote(null); try { await f(); if (done) setNote({ text: done, bad: false }); return true; } catch (e) { setNote({ text: say(e), bad: true }); return false; } finally { setBusy(false); } };
   return { act, busy, setNote, note: note && <p className={note.bad ? "bad" : "muted"} role={note.bad ? "alert" : "status"}>{note.text}</p> };
 }
-export function saveText(name: string, text: string) {
-  const u = URL.createObjectURL(new Blob([text], { type: "application/json" })), l = document.createElement("a"); l.href = u; l.download = name; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+export function saveText(name: string, text: string, type = "application/json") {
+  const u = URL.createObjectURL(new Blob([text], { type })), l = document.createElement("a"); l.href = u; l.download = name; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
 }
 export const pick = (accept = "", multiple = false) => new Promise<File[]>((r) => { const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.multiple = multiple; i.onchange = () => r([...(i.files ?? [])]); i.oncancel = () => r([]); i.click(); });

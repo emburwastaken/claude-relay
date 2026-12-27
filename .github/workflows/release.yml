@@ -10,5 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: release-files }
+      # Only reached for an existing version when npm run release was told to replace it.
+      - run: if gh release view "$TAG" >/dev/null 2>&1; then gh release delete "$TAG" --yes; fi
       - run: gh release create "$TAG" ClaudeRelay-* SHA256SUMS.txt Install-with-log.cmd --verify-tag --title "Claude Relay ${TAG#v}" --notes-file README.md
       - run: gh api -X DELETE "repos/$GH_REPO/git/refs/heads/release-files"

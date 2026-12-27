@@ -5,6 +5,7 @@ export function defaultBrowser() { const id = reg("HKCU\\Software\\Microsoft\\Wi
 export async function launch() {
   const exe = defaultBrowser(), prof = mkdtempSync(path.join(tmpdir(), "relay-ui-"));
   if (!/fox|librewolf|zen|floorp/i.test(exe)) throw new Error("These tests need a Firefox-family default browser. Yours is " + exe);
+  writeFileSync(path.join(prof, "user.js"), 'user_pref("network.dns.localDomains", "friend.test");\n'); // leads here, but counts as another PC
   const c = spawn(exe, ["--headless", "--no-remote", "--profile", prof, "--remote-debugging-port", "0"], { stdio: ["ignore", "ignore", "pipe"] });
   const url = await new Promise((r, j) => { let s = ""; c.stderr.on("data", (d) => { s += d; const m = s.match(/BiDi listening on (ws:\/\/\S+)/); if (m) r(m[1]); }); setTimeout(() => j(new Error("The browser didn't start: " + s.slice(0, 400))), 40000); });
   const ws = new WebSocket(url + "/session"); await new Promise((r, j) => { ws.on("open", r); ws.on("error", j); });

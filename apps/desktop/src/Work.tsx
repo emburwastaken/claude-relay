@@ -7,7 +7,6 @@ import { yCollab } from "y-codemirror.next";
 import { ApiError, type Artifact, type Live } from "./net";
 import { pick, plural, say, size, useAct, when } from "./ui";
 import { Pal } from "./Pal";
-import { useUi } from "./prefs";
 
 type Root = { id: string; name: string; path?: string };
 export function useRoots(live: Live) {

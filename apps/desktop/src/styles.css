@@ -132,3 +132,5 @@ dialog{border-radius:16px;max-height:88vh;overflow:auto;padding:1.2rem 1.4rem}di
 .msg.claude{position:relative}.msg.claude>.copy{position:absolute;right:0;bottom:-1.3rem;margin:0;background:var(--bg);z-index:1}.title{display:grid;grid-template-columns:1fr auto;align-items:center}.title h1,.title p{grid-column:1}.title>.menu,.title>.row{grid-column:2;grid-row:1/3}.title .menu>div{right:0}.title>span{grid-column:1/-1}
 .item.switch{border:1px solid var(--line);margin-bottom:.4rem}.item.switch span{display:grid;line-height:1.25}.item.switch small{color:var(--muted);margin:0}.where{display:grid;gap:1rem}.where h3{margin:0;display:flex;gap:.6rem;align-items:baseline}.where small{color:var(--ok);font-weight:400;margin-left:.5rem}.where .row{flex-wrap:wrap}
 .where{padding-top:.8rem}
+
+.how{line-height:1.5}.how summary{cursor:pointer}.how ol{padding-left:1.4rem;display:grid;gap:.5rem}.how h3{margin:.9rem 0 .2rem}.how p{margin:.3rem 0}

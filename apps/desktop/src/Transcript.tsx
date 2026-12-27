@@ -3,6 +3,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import type { Artifact, Live } from "./net";
+import { copyText } from "./net";
 import { useUi } from "./prefs";
 import { size, useAct } from "./ui";
 
@@ -12,7 +13,7 @@ export type Entry = { key: string; m?: { role: string; content: unknown; parent?
 
 function Copy({ text }: { text: () => string }) {
   const [ok, set] = useState(false);
-  return <button type="button" className="copy" onClick={() => navigator.clipboard.writeText(text()).then(() => { set(true); setTimeout(() => set(false), 1500); }, () => {})}>{ok ? "Copied" : "Copy"}</button>;
+  return <button type="button" className="copy" onClick={() => copyText(text()).then(() => { set(true); setTimeout(() => set(false), 1500); }, () => {})}>{ok ? "Copied" : "Copy"}</button>;
 }
 function Pre({ children }: { children?: ReactNode }) {
   const [el, set] = useState<HTMLPreElement | null>(null);

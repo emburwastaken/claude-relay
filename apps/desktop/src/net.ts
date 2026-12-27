@@ -11,6 +11,13 @@ export interface Ev { seq: number; run: string | null; kind: string; data: any; 
 export interface Peer { conn: string; device: string; name: string; color: string; state: any }
 export interface Block { type: string; text?: string; name?: string; input?: any; content?: unknown; id?: string; tool_use_id?: string; is_error?: boolean; index?: string; title?: string; media?: string; size?: number | null }
 
+/** crypto.randomUUID and the clipboard are missing when a friend opens Relay in a browser at a Tailscale address, so neither is relied on. */
+const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export async function copyText(t: string) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(t);
+  const e = document.createElement("textarea"), top = document.querySelector("dialog[open]") ?? document.body; e.value = t; e.style.position = "fixed"; e.style.opacity = "0"; top.append(e); e.select();
+  const ok = document.execCommand("copy"); e.remove(); if (!ok) throw new Error("Copying was blocked.");
+}
 const KEY = "relay.connection", USE = "relay.use";
 export interface Remembered { base: string; name: string; token: string }
 /** This PC's own host. Its credential arrives in the address once and is removed from view. */
@@ -82,7 +89,7 @@ export class Live {
   }
   /** Same id on retry, so a lost reply can't run a command twice. */
   async cmd(type: string, args: object = {}, runId = "") {
-    const body = { id: crypto.randomUUID(), type, runId, args };
+    const body = { id: newId(), type, runId, args };
     try { return await this.api("POST", "/api/cmd", body); }
     catch (e) { if (e instanceof ApiError && e.status === 0) return this.api("POST", "/api/cmd", body); throw e; }
   }

@@ -1,3 +1,7 @@
+**Joining a friend? You don't need any of these files.** Install [Tailscale](https://tailscale.com/download), sign in, and open your friend's invite link in your browser.
+
+The files below are for sharing your own Claude, or if you'd rather join in an app.
+
 **Recommended: download `ClaudeRelay-1.0-Start-Relay.exe` and open it.** No MSI, admin installation or manual ZIP extraction. Keep that download and open it whenever you want Relay.
 
 It unpacks to your local app-data folder, checks every bundled file, restores missing or damaged files, checks its included runtime and sets up Microsoft's signed WebView2 runtime if missing (internet needed for that step). If startup fails, it shows an error with the saved report folder instead of disappearing. It does not change Windows file associations or security settings.

@@ -31,6 +31,8 @@ Updated 2026-12-26, version 1.0.0. Labels: **Local** (tested on one PC), **Unver
 | 14 | Any file type, up to 2 GB, in drafts and Discussion | Local | Images, PDFs and text go to Claude directly; other files are handed over as a path. A real Claude read an attached text file |
 | Setup | Tailscale install and sign-in from Relay, folder picker | Unverified | Built. The real installer download, sign-in page and picker have not been exercised |
 | Setup | Updates from GitHub | Blocked | The user keeps Relay private, and installed copies can't download from a private repository without a sign-in. The code is there but finds nothing. Send new installers by hand |
+| Setup | Join from a plain browser, nothing installed but Tailscale | Local | `ui.mjs` runs the friend's side in a browser with the limits of a plain address. Not yet tried from another PC |
+| Setup | Invite as a page a friend can open before Tailscale, with the installer link and steps | Local | `invite.test.mjs`; opened in a browser. Not yet used by a friend |
 | Setup | Stop sharing, join a friend, come back | Local | One "Share or join" button. Real Tailscale cut-off in `lib.rs`; switching between two hosts in `ui.mjs` |
 
 Last run: mod 8, host 32, Rust 6, the full two-person interface test and the packaged-app test, all passing.
